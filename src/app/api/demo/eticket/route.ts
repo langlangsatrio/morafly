@@ -21,9 +21,9 @@ export const POST = handle(async (req: NextRequest) => {
     const bad = body.error.issues.some((i) => i.path[0] === "passenger");
     throw new HttpError(400, bad ? "Passenger name may only contain letters, spaces, and / . ' -" : "Pick a demo flight (ZZ) first.");
   }
-  // Satu e-tiket demo = satu polis demo. Batas per IP dan global per hari membatasi seberapa cepat kolam
-  // bisa dikuras lewat beli polis demo + simulate "delay" berulang-ulang.
-  dailyLimitPerIp(req, "demo-eticket", 30);
+  // Satu e-tiket demo = satu polis demo (kode booking acak, jadi tiket tidak pernah habis). Batas per IP
+  // dan global per hari hanya penahan penyalahgunaan: cukup longgar untuk mencoba ratusan kali sehari.
+  dailyLimitPerIp(req, "demo-eticket", 500);
   try {
     await spend("demoticket");
   } catch (e) {

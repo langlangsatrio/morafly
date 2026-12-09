@@ -1,7 +1,9 @@
+import { config } from "./config";
 import { chainLedger } from "./ledger";
 import { RESALE_FEE_BPS } from "./ledger/rules";
 import { historyByFlight, recordListings } from "./marketHistory";
 import { policyDetail, pricedOdds } from "./policyDetail";
+import { redisDel, redisEnabled, redisGetJson, redisSetJson } from "./redis";
 
 // Isi halaman Market (mode on-chain): cover yang sedang dijual, dikelompokkan per penerbangan, dengan riwayat harga.
 //
@@ -9,7 +11,13 @@ import { policyDetail, pricedOdds } from "./policyDetail";
 // memintanya lagi tiap 15 detik per tab. Jadi hasilnya dipakai bersama selama FEED_CACHE_MS, dan permintaan yang
 // datang bersamaan menunggu satu penyusunan yang sama. Tanpa ini, beberapa tab terbuka cukup untuk membuat RPC
 // membalas 429, dan beli, cair, dan keeper yang memakai RPC yang sama ikut macet.
+//
+// Dengan Redis (lib/redis.ts), hasilnya juga dibagi antar-instance serverless: instance yang baru bangun tidak
+// menyusun ulang dari RPC. Cache memori di depannya lalu dibuat singkat supaya perubahan cepat terlihat di semua instance.
+// Pencarian, saringan, urutan, dan halaman dihitung per permintaan di atas hasil ini (lib/marketQuery.ts).
 const FEED_CACHE_MS = 10_000;
+const MEMORY_MS_WITH_REDIS = 3_000;
+const REDIS_KEY = `mora:market-feed:${config.cluster}:v1`;
 
 async function build() {
   const rows = await chainLedger.listListings();
@@ -45,11 +53,21 @@ async function build() {
   return { enabled: true, feeBps: RESALE_FEE_BPS, listings, flights };
 }
 
-let cache: { at: number; value: ReturnType<typeof build> } | null = null;
+type Feed = Awaited<ReturnType<typeof build>>;
+let cache: { at: number; value: Promise<Feed> } | null = null;
 
-export function marketFeed() {
-  if (cache && Date.now() - cache.at < FEED_CACHE_MS) return cache.value;
-  const value = build();
+async function shared(): Promise<Feed> {
+  const hit = await redisGetJson<Feed>(REDIS_KEY);
+  if (hit) return hit;
+  const fresh = await build();
+  await redisSetJson(REDIS_KEY, fresh, FEED_CACHE_MS);
+  return fresh;
+}
+
+export function marketFeed(): Promise<Feed> {
+  const ttl = redisEnabled() ? MEMORY_MS_WITH_REDIS : FEED_CACHE_MS;
+  if (cache && Date.now() - cache.at < ttl) return cache.value;
+  const value = shared();
   cache = { at: Date.now(), value };
   // Penyusunan yang gagal tidak disimpan: permintaan berikutnya mencoba lagi.
   value.catch(() => {
@@ -59,7 +77,8 @@ export function marketFeed() {
 }
 
 // Dipanggil setelah transaksi pasar (pasang, batal, beli) terkonfirmasi lewat relay, supaya halaman Market
-// tidak menampilkan listing lama sampai cache habis.
-export function invalidateMarketFeed() {
+// tidak menampilkan listing lama sampai cache habis (di instance ini dan, lewat Redis, di instance lain).
+export async function invalidateMarketFeed() {
   cache = null;
+  await redisDel(REDIS_KEY);
 }

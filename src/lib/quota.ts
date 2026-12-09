@@ -17,10 +17,10 @@ const DEFAULT_PER_DAY: Record<Provider, number> = {
   aviationstack: 3, // paket gratis ~100/bulan
   openmeteo: 500, // gratis tanpa kunci; tetap dibatasi dan di-cache per bandara per jam
   faucet: 100, // klaim USDC uji per hari (semua wallet), supaya SOL mint authority tidak terkuras
-  demoflight: 200, // penerbangan demo publik per hari
-  // e-tiket demo publik per hari = batas polis demo per hari. Membatasi seberapa cepat kolam bisa dikuras
-  // dengan beli polis demo lalu simulate "delay" berulang-ulang (di mode sim tanpa dana sama sekali).
-  demoticket: 300,
+  demoflight: 5000, // penerbangan demo publik per hari (per IP: 500)
+  // e-tiket demo publik per hari = batas polis demo per hari (per IP: 500). Penahan penyalahgunaan saja:
+  // kolam devnet berisi USDC uji yang bisa ditambah kapan saja.
+  demoticket: 5000,
 };
 
 // Bagian kuota yang hanya boleh dipakai keeper.

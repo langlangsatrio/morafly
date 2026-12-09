@@ -1,27 +1,71 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { ErrorText, PlaneIcon } from "@/components/ui";
 import { OddsChart } from "@/components/OddsChart";
 import { api, pct, shortAddr, usdc } from "@/lib/client";
-import { sampleMarket, type MarketGroup as Group, type MarketResponse, type MarketRow as Row } from "@/lib/marketSample";
+import {
+  DEFAULT_MARKET_QUERY,
+  MARKET_FILTERS,
+  MARKET_SORTS,
+  marketSearchParams,
+  parseMarketQuery,
+  type MarketFilter,
+  type MarketPage,
+  type MarketQuery,
+  type MarketSort,
+} from "@/lib/marketQuery";
+import type { MarketGroup as Group, MarketRow as Row } from "@/lib/marketSample";
+
+// Keadaan pencarian disimpan di URL (?q=&sort=&filter=&page=), jadi bisa dibagikan dan bertahan saat dimuat ulang.
+const URL_EVENT = "market-query";
+const subscribe = (cb: () => void) => {
+  window.addEventListener("popstate", cb);
+  window.addEventListener(URL_EVENT, cb);
+  return () => {
+    window.removeEventListener("popstate", cb);
+    window.removeEventListener(URL_EVENT, cb);
+  };
+};
+const readSearch = () => window.location.search;
+function setQuery(q: MarketQuery) {
+  const s = marketSearchParams(q).toString();
+  window.history.replaceState(null, "", s ? `?${s}` : window.location.pathname);
+  window.dispatchEvent(new Event(URL_EVENT));
+}
+
+const SEARCH_DEBOUNCE_MS = 300;
 
 // Pasar sekunder: cover yang dijual pemegangnya. Pembelian pertama tetap butuh e-ticket; di sini hanya
 // hak atas santunan yang pindah tangan, jadi risiko kolam tidak berubah.
+// Pencarian, saringan, urutan, dan halaman dihitung server (/api/market); halaman ini hanya mengirim parameternya.
 export default function MarketPage() {
-  const [data, setData] = useState<MarketResponse | null>(null);
+  const search = useSyncExternalStore(subscribe, readSearch, () => "");
+  const query = useMemo(() => parseMarketQuery(new URLSearchParams(search)), [search]);
+  const key = marketSearchParams(query).toString();
+  const [text, setText] = useState<string | null>(null); // null = ikuti URL
+  const [res, setRes] = useState<{ key: string; data: MarketPage } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const top = useRef<HTMLDivElement>(null);
+
+  // Ketikan baru dikirim setelah berhenti mengetik sebentar, bukan tiap huruf.
+  useEffect(() => {
+    if (text === null) return;
+    const q = text.trim();
+    if (q === query.q) return;
+    const t = setTimeout(() => setQuery({ ...query, q, page: 1 }), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [text, query]);
 
   useEffect(() => {
     let stop = false;
     let timer: ReturnType<typeof setTimeout>;
     const load = () =>
-      api<MarketResponse>("/api/market")
+      api<MarketPage>(`/api/market${key ? `?${key}` : ""}`)
         .then((r) => {
-          if (stop) return;
-          // Mode simulasi tidak punya pasar: tampilkan contoh supaya halamannya tetap bisa dilihat.
-          setData(r.enabled ? r : sampleMarket(r.feeBps));
+          if (stop) return; // jawaban untuk parameter lama datang terlambat: abaikan
+          setRes({ key, data: r });
           setError(null);
         })
         .catch((e) => !stop && setError(e.message))
@@ -33,7 +77,20 @@ export default function MarketPage() {
       stop = true;
       clearTimeout(timer);
     };
-  }, []);
+  }, [key]);
+
+  const data = res?.data ?? null;
+  const loading = !!res && res.key !== key;
+  const live = !!data && (data.enabled || !!data.sample);
+  const update = (patch: Partial<MarketQuery>) => setQuery({ ...query, page: 1, ...patch });
+  const clear = () => {
+    setText(null);
+    setQuery(DEFAULT_MARKET_QUERY);
+  };
+  const go = (page: number) => {
+    setQuery({ ...query, page });
+    top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   return (
     <div className="mx-auto max-w-5xl space-y-8 pt-4 sm:pt-10">
@@ -46,9 +103,9 @@ export default function MarketPage() {
             is yours if that flight runs 60+ minutes late or gets cancelled.
           </p>
         </div>
-        {data?.enabled && (
+        {live && (
           <p className="text-xs text-fog">
-            {data.listings.length} for sale on {data.flights.length} {data.flights.length === 1 ? "flight" : "flights"} · {data.feeBps / 100}% fee,
+            {data.all.listings} for sale on {data.all.flights} {data.all.flights === 1 ? "flight" : "flights"} · {data.feeBps / 100}% fee,
             taken from the sale
           </p>
         )}
@@ -71,7 +128,7 @@ export default function MarketPage() {
         </p>
       )}
 
-      {data?.enabled && data.flights.length === 0 && (
+      {live && data.all.flights === 0 && (
         <div className="card flex flex-col items-center gap-4 rounded-3xl p-12 text-center">
           <p className="display text-2xl">Nothing for sale right now.</p>
           <p className="max-w-md text-sm text-fog">Own a cover? Open it from My policies and set a price.</p>
@@ -81,12 +138,145 @@ export default function MarketPage() {
         </div>
       )}
 
-      {data?.enabled && data.flights.length > 0 && (
-        <div className="space-y-5">
-          {data.flights.map((g) => (
-            <FlightGroup key={g.flightKey} g={g} />
-          ))}
-        </div>
+      {live && data.all.flights > 0 && (
+        <>
+          <div ref={top} className="flex scroll-mt-28 flex-col gap-3 md:flex-row md:items-center">
+            <label className="relative min-w-0 flex-1">
+              <span className="sr-only">Search flights</span>
+              <SearchIcon />
+              <input
+                type="search"
+                value={text ?? query.q}
+                onChange={(e) => setText(e.target.value)}
+                maxLength={40}
+                placeholder="Search a flight or airport, e.g. CGK"
+                className="field h-11 w-full pl-11 pr-4 text-sm"
+              />
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <div role="group" aria-label="Filter" className="flex gap-1.5">
+                {(Object.keys(MARKET_FILTERS) as MarketFilter[]).map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-pressed={query.filter === k}
+                    onClick={() => update({ filter: k })}
+                    className={`h-11 rounded-full px-4 text-[13px] font-medium transition-colors ${query.filter === k ? "bg-ink text-white" : "btn-soft"}`}
+                  >
+                    {MARKET_FILTERS[k]}
+                  </button>
+                ))}
+              </div>
+              <select
+                aria-label="Sort by"
+                value={query.sort}
+                onChange={(e) => update({ sort: e.target.value as MarketSort })}
+                className="field h-11 px-3 text-[13px]"
+              >
+                {(Object.keys(MARKET_SORTS) as MarketSort[]).map((k) => (
+                  <option key={k} value={k}>
+                    {MARKET_SORTS[k]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className={`space-y-5 transition-opacity duration-200 ${loading ? "opacity-50" : ""}`} aria-busy={loading}>
+            {data.flights.length === 0 ? (
+              <div className="card flex flex-col items-center gap-3 rounded-3xl p-10 text-center">
+                <p className="display text-2xl">No flights match.</p>
+                <p className="max-w-md text-sm text-fog">
+                  {query.q ? `Nothing for "${query.q}"` : "Nothing"}
+                  {query.filter !== "all" ? ` under "${MARKET_FILTERS[query.filter]}"` : ""}. Try another airport or flight number.
+                </p>
+                <button type="button" onClick={clear} className="btn-soft mt-1 rounded-full px-5 py-2.5 text-sm font-medium">
+                  Clear search and filters
+                </button>
+              </div>
+            ) : (
+              data.flights.map((g) => <FlightGroup key={g.flightKey} g={g} />)
+            )}
+          </div>
+
+          {data.total > 0 && <Pager page={data.page} pages={data.pages} total={data.total} size={data.size} onGo={go} />}
+        </>
+      )}
+    </div>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      aria-hidden
+      className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-fog"
+    >
+      <circle cx="8.5" cy="8.5" r="5.5" />
+      <path d="m13 13 4 4" />
+    </svg>
+  );
+}
+
+// 1 … 4 5 6 … 12: halaman pertama, terakhir, dan tetangga halaman sekarang.
+function pageList(page: number, pages: number): (number | null)[] {
+  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
+  const keep = [...new Set([1, page - 1, page, page + 1, pages])].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
+  const out: (number | null)[] = [];
+  keep.forEach((n, i) => {
+    if (i && n - keep[i - 1] > 1) out.push(null);
+    out.push(n);
+  });
+  return out;
+}
+
+function PageButton({ children, current, disabled, onClick }: { children: ReactNode; current?: boolean; disabled?: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-current={current ? "page" : undefined}
+      className={`h-9 min-w-9 rounded-full px-3 text-[13px] font-medium tabular-nums transition-colors disabled:opacity-35 ${current ? "bg-ink text-white" : "btn-soft"}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Pager({ page, pages, total, size, onGo }: { page: number; pages: number; total: number; size: number; onGo: (n: number) => void }) {
+  const from = (page - 1) * size + 1;
+  const to = Math.min(total, page * size);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <p className="text-xs text-fog">
+        Showing {from}–{to} of {total} {total === 1 ? "flight" : "flights"}
+      </p>
+      {pages > 1 && (
+        <nav aria-label="Pages" className="flex items-center gap-1.5">
+          <PageButton disabled={page <= 1} onClick={() => onGo(page - 1)}>
+            ← Prev
+          </PageButton>
+          {pageList(page, pages).map((n, i) =>
+            n === null ? (
+              <span key={`gap-${i}`} className="px-1 text-fog">
+                …
+              </span>
+            ) : (
+              <PageButton key={n} current={n === page} onClick={() => onGo(n)}>
+                {n}
+              </PageButton>
+            ),
+          )}
+          <PageButton disabled={page >= pages} onClick={() => onGo(page + 1)}>
+            Next →
+          </PageButton>
+        </nav>
       )}
     </div>
   );

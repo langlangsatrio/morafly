@@ -41,7 +41,7 @@ export const POST = handle(async (req: NextRequest) => {
     }
   }
 
-  dailyLimitPerIp(req, "demo-flight", 20);
+  dailyLimitPerIp(req, "demo-flight", 500);
   try {
     await spend("demoflight");
   } catch (e) {

@@ -66,7 +66,7 @@ export const POST = handle(async (req: NextRequest) => {
       const confirmed = await fetchConfirmedTx(sig).catch(() => null);
       await recordActivitySafe(sig, { tx: confirmed });
       if (touchesMarket(tx)) await recordMarketTx(sig, confirmed).catch((e) => console.warn("market history:", (e as Error).message));
-      invalidateMarketFeed(); // pasang, batal, atau beli mengubah isi pasar
+      await invalidateMarketFeed(); // pasang, batal, atau beli mengubah isi pasar
       return json({ signature: sig });
     }
     if (Date.now() - started > CONFIRM_TIMEOUT_MS || !(await conn.isBlockhashValid(blockhash)).value) {

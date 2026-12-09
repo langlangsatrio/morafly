@@ -117,10 +117,11 @@ const SPECS: Spec[] = [
 ];
 
 let cached: MarketResponse | null = null;
+let cachedAt = 0;
 
 export function sampleMarket(feeBps: number): MarketResponse {
-  if (cached) return { ...cached, feeBps };
   const now = Date.now();
+  if (cached && now - cachedAt < H) return { ...cached, feeBps };
   const iso = (msAgo: number) => new Date(now - msAgo).toISOString();
   let seller = 0;
 
@@ -184,6 +185,7 @@ export function sampleMarket(feeBps: number): MarketResponse {
   }).sort((a, b) => b.sold - a.sold || b.listings.length - a.listings.length);
 
   cached = { enabled: true, feeBps, listings: flights.flatMap((g) => g.listings), flights, sample: true };
+  cachedAt = now;
   return cached;
 }
 

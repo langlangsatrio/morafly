@@ -187,21 +187,9 @@ export default function PoolPage() {
             <Stat
               label="Loss ratio"
               value={lossRatio === null ? "–" : `${lossRatio.toFixed(0)}%`}
-              hint={annualized === null ? "pricing targets ~70%" : `annualized ${annualized.toFixed(1)}%`}
+              hint={annualized === null ? "payouts ÷ premiums" : `annualized ${annualized.toFixed(1)}%`}
             />
           </div>
-          <p className="mt-6 rounded-2xl bg-canvas px-4 py-3 text-xs leading-relaxed text-mist">
-            Each route is priced so that, on average, payouts take about 70% of each premium paid. After the 10% protocol fee, the rest is the LP margin.
-            Single days can swing hard: one stormy afternoon at a busy airport can cost weeks of premiums, which is why exposure is capped
-            per flight and per airport.
-            {cfg?.demoMode && (
-              <>
-                {" "}
-                <b className="font-medium text-ink">Demo note:</b> these totals include demo-flight simulations, where delays are
-                triggered on purpose, so the loss ratio here is far above what real routes are priced for.
-              </>
-            )}
-          </p>
         </div>
       </Reveal>
 

@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { usdc } from "@/lib/client";
 
 // Cara LP mendapat uang, dilihat dari banyak penerbangan sekaligus (bukan satu polis): sebagian besar penerbangan
 // tepat waktu dan preminya menjadi milik LP, plus kalkulator ilustrasi bulan biasa.
@@ -89,7 +88,7 @@ function EarningsCalculator({ navMicro, unit }: { navMicro: number; unit: string
           <p className="text-[13px] text-fog">Illustration</p>
           <h3 className="display mt-2 text-3xl sm:text-4xl">What could a month look like?</h3>
         </div>
-        <p className="max-w-xs text-xs text-fog">Based on the pricing target and an average premium of {avgPremium} {unit}. Not a forecast.</p>
+        <p className="max-w-xs text-xs text-fog">Based on a typical calculation.</p>
       </div>
       <div className="mt-8 grid gap-8 lg:grid-cols-[1.4fr_1fr]">
         <div className="space-y-7">
@@ -129,10 +128,6 @@ function EarningsCalculator({ navMicro, unit }: { navMicro: number; unit: string
               aria-label="Policies per day"
             />
           </label>
-          <p className="text-xs text-fog">
-            You would own <b className="font-medium text-ink">{(calc.share * 100).toFixed(2)}%</b> of the pool. Premiums sold per month:{" "}
-            {usdc(calc.monthlyPremium * 1e6, 0)} {unit}.
-          </p>
         </div>
         <div className="flex flex-col justify-between rounded-[26px] bg-mint/20 p-5 sm:p-6">
           <div>
