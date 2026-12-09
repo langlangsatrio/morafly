@@ -29,7 +29,9 @@ export const config = {
   airlabsKey: env("AIRLABS_API_KEY"),
   aviationstackKey: env("AVIATIONSTACK_API_KEY"),
 
-  swapMode: env("SWAP_MODE", "none") as "none" | "jupiter",
+  // none: hanya USDC (on-chain) | jupiter: tukar lewat Jupiter (mainnet)
+  // desk: meja tukar demo (devnet): token tiruan ditukar dengan harga CoinGecko token aslinya
+  swapMode: env("SWAP_MODE", "none") as "none" | "jupiter" | "desk",
   jupiterUrl: env("JUPITER_API_URL", "https://lite-api.jup.ag/swap/v1"),
 
   keeperIntervalSec: Number(env("KEEPER_INTERVAL_SEC", "120")),
@@ -65,6 +67,16 @@ export const rules = {
   keeperWindowBeforeMin: 120,
   keeperWindowAfterMin: 360,
 };
+
+// Meja tukar demo hanya untuk mode on-chain di luar mainnet, dan hanya kalau server memegang kuncinya.
+export function deskMode() {
+  return (
+    config.swapMode === "desk" &&
+    config.ledgerMode === "chain" &&
+    config.cluster !== "mainnet-beta" &&
+    !!process.env.DEMO_USDC_MINT_AUTHORITY?.trim()
+  );
+}
 
 export function withdrawCooldownSec() {
   return config.demoMode ? rules.demoWithdrawCooldownSec : rules.withdrawCooldownSec;

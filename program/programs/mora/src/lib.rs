@@ -26,6 +26,10 @@ pub const EXPIRE_AFTER_SECS: i64 = 7 * 24 * 3600;
 // Biaya jual-beli di pasar sekunder, dari harga, ke treasury. Konstanta (bukan field Pool) supaya akun
 // Pool yang sudah ada tidak perlu dimigrasi.
 pub const RESALE_FEE_BPS: u16 = 100; // 1%
+// Polis yang cair dalam token pilihan (bukan USDC) diantar keeper lewat settle_policy_in_token. Selama jendela ini
+// sejak data penerbangan terakhir ditulis, hanya keeper yang boleh mencairkannya lewat settle_policy (USDC).
+// Setelahnya siapa pun boleh, supaya pemilik tetap dibayar (dalam USDC) kalau keeper mati.
+pub const TOKEN_PAYOUT_GRACE_SECS: i64 = 3600;
 const BPS: u128 = 10_000;
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
@@ -93,6 +97,20 @@ fn trading_open(flight: &Flight, now: i64) -> bool {
         && flight.delay_minutes == 0
         && flight.status == flight_status::SCHEDULED
         && (flight.is_demo || now < flight.scheduled_dep - BUY_CUTOFF_SECS)
+}
+
+/// Hasil penyelesaian polis aktif: (cair, refund, kedaluwarsa). Gagal kalau belum ada yang bisa diselesaikan.
+fn settle_outcome(policy: &Policy, flight: &Flight, now: i64) -> Result<(bool, bool, bool)> {
+    let cancel_counts = flight.status == flight_status::CANCELLED
+        && flight.cancelled_at >= policy.created_at
+        && flight.cancelled_at >= flight.scheduled_dep - CANCEL_WINDOW_SECS;
+    let pay = flight.triggered || cancel_counts;
+    let expired = !pay && !flight.is_final && now > flight.scheduled_dep + EXPIRE_AFTER_SECS;
+    require!(pay || flight.is_final || expired, CoverError::NothingToSettle);
+    // Refund premi bersih (biaya protokol tidak kembali) kalau hasilnya tidak bisa ditentukan:
+    // batal dengan waktu pengumuman tidak diketahui (VOID), atau tidak pernah ada data final.
+    let refund = !pay && (flight.status == flight_status::VOID || expired);
+    Ok((pay, refund, expired))
 }
 
 fn transfer_from_vault<'info>(
@@ -409,15 +427,12 @@ pub mod mora {
         let flight = &ctx.accounts.flight;
         let payout = policy.payout;
 
-        let cancel_counts = flight.status == flight_status::CANCELLED
-            && flight.cancelled_at >= policy.created_at
-            && flight.cancelled_at >= flight.scheduled_dep - CANCEL_WINDOW_SECS;
-        let pay = flight.triggered || cancel_counts;
-        let expired = !pay && !flight.is_final && now > flight.scheduled_dep + EXPIRE_AFTER_SECS;
-        require!(pay || flight.is_final || expired, CoverError::NothingToSettle);
-        // Refund premi bersih (biaya protokol tidak kembali) kalau hasilnya tidak bisa ditentukan:
-        // batal dengan waktu pengumuman tidak diketahui (VOID), atau tidak pernah ada data final.
-        let refund = !pay && (flight.status == flight_status::VOID || expired);
+        let (pay, refund, expired) = settle_outcome(policy, flight, now)?;
+        // Cair dalam token pilihan: keeper mengantarnya dulu lewat settle_policy_in_token.
+        let pool = &ctx.accounts.pool;
+        if pay && policy.payout_mint != pool.usdc_mint && ctx.accounts.cranker.key() != pool.keeper {
+            require!(now >= flight.last_update + TOKEN_PAYOUT_GRACE_SECS, CoverError::TokenPayoutPending);
+        }
         let net = ctx.accounts.policy.net_premium;
 
         if pay || refund {
@@ -461,6 +476,69 @@ pub mod mora {
         } else {
             emit!(PolicyClosed { policy: policy.key(), expired });
         }
+        Ok(())
+    }
+
+    /// Santunan dalam token pilihan pemilik (mis. BONK). Hanya keeper, yang juga berperan sebagai meja tukar:
+    /// dalam satu instruksi vault membayar santunan USDC ke keeper, dan keeper mengirim `amount_out` token
+    /// `policy.payout_mint` ke pemilik polis saat itu. `amount_out` dihitung server dari harga CoinGecko saat cair.
+    /// Pembukuan kolam sama persis dengan jalur cair di settle_policy. Refund dan tutup tetap lewat settle_policy.
+    pub fn settle_policy_in_token(ctx: Context<SettlePolicyInToken>, amount_out: u64) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let policy = &ctx.accounts.policy;
+        require!(policy.status == policy_status::ACTIVE, CoverError::PolicyNotActive);
+        require!(
+            amount_out > 0 && policy.payout_mint != ctx.accounts.pool.usdc_mint,
+            CoverError::InvalidTokenPayout
+        );
+        let (pay, _, _) = settle_outcome(policy, &ctx.accounts.flight, now)?;
+        require!(pay, CoverError::NotAPayout);
+        let payout = policy.payout;
+        let net = policy.net_premium;
+
+        // 1. Santunan USDC dari vault ke meja tukar (keeper).
+        transfer_from_vault(
+            &ctx.accounts.token_program,
+            &ctx.accounts.vault,
+            &ctx.accounts.usdc_mint,
+            &ctx.accounts.keeper_usdc,
+            &ctx.accounts.pool,
+            payout,
+        )?;
+        // 2. Keeper mengantar token pilihan ke pemilik polis.
+        token::transfer_checked(
+            CpiContext::new(
+                ctx.accounts.token_program.to_account_info(),
+                TransferChecked {
+                    from: ctx.accounts.keeper_payout.to_account_info(),
+                    mint: ctx.accounts.payout_mint.to_account_info(),
+                    to: ctx.accounts.owner_payout.to_account_info(),
+                    authority: ctx.accounts.keeper.to_account_info(),
+                },
+            ),
+            amount_out,
+            ctx.accounts.payout_mint.decimals,
+        )?;
+
+        let pool = &mut ctx.accounts.pool;
+        pool.locked -= payout;
+        pool.unearned = pool.unearned.saturating_sub(net);
+        pool.total_assets -= payout;
+        pool.payouts_total = pool.payouts_total.checked_add(payout).ok_or(CoverError::Overflow)?;
+        let flight = &mut ctx.accounts.flight;
+        flight.total_locked -= payout;
+        let policy = &mut ctx.accounts.policy;
+        policy.status = policy_status::PAID;
+        policy.settled_at = now;
+
+        emit!(PolicyPaid { policy: policy.key(), owner: policy.owner, amount: payout });
+        emit!(PayoutDelivered {
+            policy: policy.key(),
+            owner: policy.owner,
+            usdc: payout,
+            mint: policy.payout_mint,
+            amount_out,
+        });
         Ok(())
     }
 
@@ -725,6 +803,36 @@ pub struct SettlePolicy<'info> {
     pub policy: Box<Account<'info, Policy>>,
     #[account(mut, token::mint = usdc_mint, token::authority = policy.owner)]
     pub owner_usdc: Box<Account<'info, TokenAccount>>,
+    #[account(mut, address = pool.vault)]
+    pub vault: Box<Account<'info, TokenAccount>>,
+    pub token_program: Program<'info, Token>,
+}
+
+#[derive(Accounts)]
+pub struct SettlePolicyInToken<'info> {
+    /// Keeper pool ini, sekaligus meja tukar: menerima USDC santunan, mengirim token pilihan.
+    pub keeper: Signer<'info>,
+    #[account(mut, seeds = [b"pool", pool.usdc_mint.as_ref()], bump = pool.bump, has_one = keeper @ CoverError::NotKeeper)]
+    pub pool: Box<Account<'info, Pool>>,
+    #[account(address = pool.usdc_mint)]
+    pub usdc_mint: Box<Account<'info, Mint>>,
+    #[account(mut, address = policy.flight, has_one = pool @ CoverError::WrongPool)]
+    pub flight: Box<Account<'info, Flight>>,
+    #[account(
+        mut,
+        has_one = pool @ CoverError::WrongPool,
+        seeds = [b"policy", pool.key().as_ref(), policy.ticket_hash.as_ref()],
+        bump = policy.bump
+    )]
+    pub policy: Box<Account<'info, Policy>>,
+    #[account(address = policy.payout_mint)]
+    pub payout_mint: Box<Account<'info, Mint>>,
+    #[account(mut, token::mint = usdc_mint, token::authority = keeper)]
+    pub keeper_usdc: Box<Account<'info, TokenAccount>>,
+    #[account(mut, token::mint = payout_mint, token::authority = keeper)]
+    pub keeper_payout: Box<Account<'info, TokenAccount>>,
+    #[account(mut, token::mint = payout_mint, token::authority = policy.owner)]
+    pub owner_payout: Box<Account<'info, TokenAccount>>,
     #[account(mut, address = pool.vault)]
     pub vault: Box<Account<'info, TokenAccount>>,
     pub token_program: Program<'info, Token>,

@@ -16,7 +16,10 @@ import {
 } from "@solana/spl-token";
 import bs58 from "bs58";
 import idlJson from "@/idl/mora.json";
-import { config } from "../config";
+import { config, deskMode } from "../config";
+import { freshToken } from "../coingecko";
+import { deskKeypair, deskMintIx, fromBaseUnits, tokenUnitsForUsd } from "../desk";
+import { realMintFor, testSymbol, testTokenFor } from "../testTokens";
 import { db } from "../db";
 import { flightKeyHash } from "../flightKey";
 import type { FlightStatus } from "../flights/types";
@@ -92,14 +95,14 @@ const num = (v: BN | number) => (typeof v === "number" ? v : v.toNumber());
 // Bukan .rpc() milik Anchor: untuk transaksi yang lolos simulasi lalu gagal saat dieksekusi, Anchor 0.32.1 membuat
 // SendTransactionError dengan tanda tangan lama, sehingga pesannya jadi "Unknown action 'undefined'" tanpa log
 // dan tanpa nama error. Di sini log transaksinya diambil, supaya log keeper menyebut penyebabnya.
-async function sendAsKeeper(builder: { transaction(): Promise<Transaction> }): Promise<string> {
+async function sendAsKeeper(builder: { transaction(): Promise<Transaction> }, extraSigners: Keypair[] = []): Promise<string> {
   const conn = connection();
   const keeper = keeperKeypair();
   const tx = await builder.transaction();
   const latest = await conn.getLatestBlockhash("confirmed");
   tx.feePayer = keeper.publicKey;
   tx.recentBlockhash = latest.blockhash;
-  tx.sign(keeper);
+  tx.sign(keeper, ...extraSigners);
   // Gagal di simulasi: web3.js sudah menyertakan log program di pesannya.
   const sig = await conn.sendRawTransaction(tx.serialize(), { preflightCommitment: "confirmed" });
   const res = await conn.confirmTransaction({ signature: sig, ...latest }, "confirmed");
@@ -230,6 +233,20 @@ async function unsignedTx(payer: PublicKey, ixs: TransactionInstruction[]) {
   return Buffer.from(new VersionedTransaction(msg).serialize()).toString("base64");
 }
 
+// Santunan dalam token tiruan (meja tukar demo): jumlah dari harga CoinGecko token aslinya saat cair.
+// null = bayar USDC (bukan mode meja, token tidak dikenal, atau harga tidak tersedia/tidak lolos saringan).
+async function tokenPayout(p: PolicyView) {
+  if (!deskMode()) return null;
+  const real = realMintFor(p.payoutMint);
+  const tt = real ? testTokenFor(real) : null;
+  if (!real || !tt) return null;
+  const t = await freshToken(real).catch(() => null);
+  if (!t?.eligible || !(t.priceUsd > 0)) return null;
+  const amount = tokenUnitsForUsd(p.payout, t.priceUsd, tt.decimals, "down");
+  if (amount <= BigInt(0)) return null;
+  return { mint: new PublicKey(tt.mint), symbol: tt.symbol, decimals: tt.decimals, amount, priceUsd: t.priceUsd };
+}
+
 // Isi akun Pool + jumlah polis aktif milik pool ini.
 async function fetchPool(): Promise<PoolView> {
   const p = await program().account.pool.fetch(pdas.pool());
@@ -269,6 +286,7 @@ export const chainLedger: Ledger & {
     isDemo: boolean;
     expiresAt: number;
     swap?: { instructions: TransactionInstruction[]; lookupTables: AddressLookupTableAccount[] };
+    onInstructions?: (ixs: TransactionInstruction[]) => Promise<void>;
   }): Promise<string>;
   buildLpTx(action: "deposit" | "request_withdraw" | "withdraw", owner: PublicKey, amount: number): Promise<string>;
   getListing(policyId: string, policy?: PolicyView | null, flight?: FlightView | null): Promise<ListingView | null>;
@@ -382,14 +400,52 @@ export const chainLedger: Ledger & {
     if (!before || before.status !== "active") return { outcome: "noop", amount: 0, tx: null };
     // Cek dulu dengan aturan yang sama dengan program, supaya tidak mengirim transaksi yang pasti gagal.
     const flight = await this.getFlight(before.flightKey);
-    if (!flight || settleDecision(flightState(flight), new Date(before.createdAt), new Date()) === "wait") {
-      return { outcome: "noop", amount: 0, tx: null };
-    }
+    const decision = flight ? settleDecision(flightState(flight), new Date(before.createdAt), new Date()) : "wait";
+    if (decision === "wait") return { outcome: "noop", amount: 0, tx: null };
     invalidatePoolCache();
     const keeper = keeperKeypair();
     const owner = new PublicKey(before.owner);
     const pool = pdas.pool();
-    const sig = await sendAsKeeper(
+    // Cair dalam token pilihan: harga diambil sekarang. Kalau harga tidak tersedia, keeper membayar USDC
+    // lewat settle_policy (program mengizinkan keeper tanpa menunggu).
+    const token = decision === "pay" && before.payoutMint !== config.usdcMint ? await tokenPayout(before) : null;
+    const sig = token
+      ? await sendAsKeeper(
+          program()
+            .methods.settlePolicyInToken(new BN(token.amount.toString()))
+            .accountsStrict({
+              keeper: keeper.publicKey,
+              pool,
+              usdcMint: usdcMint(),
+              flight: pdas.flight(before.flightKey),
+              policy: pdas.policy(id),
+              payoutMint: token.mint,
+              keeperUsdc: usdcAta(keeper.publicKey),
+              keeperPayout: getAssociatedTokenAddressSync(token.mint, keeper.publicKey, true),
+              ownerPayout: getAssociatedTokenAddressSync(token.mint, owner, true),
+              vault: pdas.vault(pool),
+              tokenProgram: TOKEN_PROGRAM,
+            })
+            .preInstructions([
+              createAssociatedTokenAccountIdempotentInstruction(keeper.publicKey, usdcAta(keeper.publicKey), keeper.publicKey, usdcMint()),
+              createAssociatedTokenAccountIdempotentInstruction(
+                keeper.publicKey,
+                getAssociatedTokenAddressSync(token.mint, keeper.publicKey, true),
+                keeper.publicKey,
+                token.mint,
+              ),
+              createAssociatedTokenAccountIdempotentInstruction(
+                keeper.publicKey,
+                getAssociatedTokenAddressSync(token.mint, owner, true),
+                owner,
+                token.mint,
+              ),
+              // Meja tukar demo mencetak token tiruan senilai santunan ke keeper, lalu keeper mengantarnya.
+              deskMintIx(token.mint, getAssociatedTokenAddressSync(token.mint, keeper.publicKey, true), token.amount),
+            ]),
+          [deskKeypair()],
+        )
+      : await sendAsKeeper(
       program()
       .methods.settlePolicy()
       .accountsStrict({
@@ -408,7 +464,18 @@ export const chainLedger: Ledger & {
     if (!after || after.status === "active") return { outcome: "noop", amount: 0, tx: sig };
     const outcome = after.status === "paid" ? "paid" : after.status === "refunded" ? "refunded" : "closed";
     const amount = outcome === "paid" ? before.payout : outcome === "refunded" ? before.netPremium : 0;
-    await db.payoutLog.create({ data: { policyId: id, flightKey: before.flightKey, kind: outcome, amount: BigInt(amount), tx: sig } });
+    await db.payoutLog.create({
+      data: {
+        policyId: id,
+        flightKey: before.flightKey,
+        kind: outcome,
+        amount: BigInt(amount),
+        tx: sig,
+        payoutSymbol: token ? testSymbol(token.symbol) : "USDC",
+        tokenAmount: token ? fromBaseUnits(token.amount, token.decimals) : null,
+        priceUsd: token?.priceUsd ?? null,
+      },
+    });
     return { outcome, amount, tx: sig };
   },
 
@@ -417,7 +484,9 @@ export const chainLedger: Ledger & {
     const conn = connection();
     const pool = pdas.pool();
     const poolAcc = await program().account.pool.fetch(pool);
-    const ixs: TransactionInstruction[] = [ComputeBudgetProgram.setComputeUnitLimit({ units: 400_000 })];
+    // Meja tukar: tanpa compute budget supaya muat 1232 byte. Batas bawaan sudah 200k CU per instruksi
+    // (6 instruksi = 1,2 juta CU), jauh di atas kebutuhan Ed25519 + create_policy.
+    const ixs: TransactionInstruction[] = o.onInstructions ? [] : [ComputeBudgetProgram.setComputeUnitLimit({ units: 400_000 })];
     if (o.swap) ixs.push(...o.swap.instructions);
     else ixs.push(createAssociatedTokenAccountIdempotentInstruction(o.buyer, usdcAta(o.buyer), o.buyer, usdcMint()));
     ixs.push(
@@ -460,9 +529,11 @@ export const chainLedger: Ledger & {
       o.swap?.lookupTables ?? [],
     );
     const tx = new VersionedTransaction(msg);
-    if (tx.serialize().length > 1232) {
-      throw new LedgerError("Transaction too large; split it into a swap and then create_policy.");
+    const size = tx.serialize().length;
+    if (size > 1232) {
+      throw new LedgerError(`Transaction too large (${size} bytes); split it into a swap and then create_policy.`);
     }
+    await o.onInstructions?.(ixs);
     return Buffer.from(tx.serialize()).toString("base64");
   },
 

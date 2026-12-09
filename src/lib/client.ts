@@ -49,7 +49,7 @@ export type PublicConfig = {
   cluster: string;
   demoMode: boolean;
   usdcMint: string;
-  swapMode: "none" | "jupiter";
+  swapMode: "none" | "jupiter" | "desk";
   programId: string;
   coingeckoOnline: boolean;
   flightApiConfigured: boolean;

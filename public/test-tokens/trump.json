@@ -1,0 +1,7 @@
+{
+  "name": "Test TRUMP · mora.fly",
+  "symbol": "tTRUMP",
+  "description": "Devnet test token for the mora.fly demo. It has no value. mora.fly swaps it at the live CoinGecko price of TRUMP (6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN).",
+  "image": "https://coin-images.coingecko.com/coins/images/53746/large/trump.png?1737171561",
+  "external_url": "https://morafly.vercel.app"
+}

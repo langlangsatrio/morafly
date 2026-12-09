@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useWalletModal } from "@solana/wallet-adapter-react-ui";
 import { api, fmtClock, fmtToken, fmtUsdPrice, mult, usdc, type TokenInfo } from "@/lib/client";
+import { testSymbol, testTokenFor } from "@/lib/testTokens";
 import { FaucetButton } from "./FaucetButton";
 import { useAppConfig } from "./Providers";
 import { Button, CoinGeckoAttribution, ErrorText, PlaneIcon, SimNotice, TokenBadge } from "./ui";
@@ -137,7 +138,13 @@ export function CoverWidget() {
   const payout = activeQuote ? activeQuote.payout : estimatedPayout;
   const repriced = !!activeQuote && !!offer && activeQuote.multiplierBps !== offer.multiplierBps;
   const eligibleTokens = useMemo(() => tokens.filter((t) => t.eligible), [tokens]);
-  const swapUnavailable = cfg?.ledgerMode === "chain" && cfg.swapMode !== "jupiter";
+  // On-chain: Jupiter (mainnet) menukar token apa pun; meja tukar demo (devnet) hanya token yang punya versi tiruan.
+  // Tanpa keduanya hanya USDC. Santunan dalam token hanya lewat meja tukar.
+  const desk = cfg?.ledgerMode === "chain" && cfg.swapMode === "desk";
+  const payDisabled = (t: TokenInfo) =>
+    cfg?.ledgerMode === "chain" && t.mint !== USDC_MAINNET && (desk ? !testTokenFor(t.mint) : cfg.swapMode !== "jupiter");
+  const payoutDisabled = (t: TokenInfo) => cfg?.ledgerMode === "chain" && t.mint !== USDC_MAINNET && !(desk && testTokenFor(t.mint));
+  const tokenLabel = (symbol: string) => (desk && symbol !== "USDC" ? testSymbol(symbol) : symbol);
   const payoutTokenInfo = eligibleTokens.find((t) => t.mint === payoutToken);
   const fill = offer ? ((premium - offer.range.min) / Math.max(1, offer.range.max - offer.range.min)) * 100 : 50;
 
@@ -543,21 +550,28 @@ export function CoverWidget() {
                   setPayToken(v);
                   setQuote(null);
                 }}
-                disableNonUsdc={swapUnavailable}
+                isDisabled={payDisabled}
               />
               <TokenPicker
                 label="Receive payout in"
-                hint={cfg?.ledgerMode === "chain" ? "USDC only on devnet for now" : "Priced when you're paid"}
+                hint={cfg?.ledgerMode === "chain" && !desk ? "USDC only on-chain for now" : "Priced when you're paid"}
                 tokens={eligibleTokens}
                 value={payoutToken}
                 onChange={(v) => {
                   setPayoutToken(v);
                   setQuote(null);
                 }}
-                disableNonUsdc={cfg?.ledgerMode === "chain"}
+                isDisabled={payoutDisabled}
               />
             </div>
-            {swapUnavailable && <p className="text-xs text-fog">On devnet you pay in USDC: Jupiter only runs on mainnet.</p>}
+            {desk ? (
+              <p className="text-xs text-fog">
+                Devnet: you pay and get paid in test tokens (tBONK, tWIF, …) at the real token&apos;s live CoinGecko price.
+              </p>
+            ) : (
+              cfg?.ledgerMode === "chain" &&
+              cfg.swapMode !== "jupiter" && <p className="text-xs text-fog">On devnet you pay in USDC: Jupiter only runs on mainnet.</p>
+            )}
             {tokensFailed && (
               <p className="text-xs text-alert">The token list is unavailable right now. You can still pay and get paid in USDC.</p>
             )}
@@ -571,7 +585,7 @@ export function CoverWidget() {
                     {usdc(payout)} USDC
                     {payoutTokenInfo && payoutTokenInfo.symbol !== "USDC" && (
                       <span className="ml-2 font-sans text-sm font-normal text-white/55">
-                        ≈ {fmtToken(payout / 1e6 / payoutTokenInfo.priceUsd)} {payoutTokenInfo.symbol} today
+                        ≈ {fmtToken(payout / 1e6 / payoutTokenInfo.priceUsd)} {tokenLabel(payoutTokenInfo.symbol)} today
                       </span>
                     )}
                   </p>
@@ -695,14 +709,14 @@ function TokenPicker({
   tokens,
   value,
   onChange,
-  disableNonUsdc,
+  isDisabled,
 }: {
   label: string;
   hint: string;
   tokens: TokenInfo[];
   value: string;
   onChange: (v: string) => void;
-  disableNonUsdc?: boolean;
+  isDisabled?: (t: TokenInfo) => boolean;
 }) {
   return (
     <div className="space-y-3">
@@ -712,7 +726,7 @@ function TokenPicker({
       </div>
       <div className="grid max-h-64 grid-cols-2 gap-2 overflow-auto p-0.5">
         {tokens.map((t) => {
-          const disabled = disableNonUsdc && t.mint !== USDC_MAINNET; // per mint: token tiruan bernama "USDC" tetap dikunci
+          const disabled = !!isDisabled?.(t); // per mint: token tiruan bernama "USDC" tetap dikunci
           const active = value === t.mint;
           return (
             <button

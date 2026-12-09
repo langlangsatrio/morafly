@@ -1,0 +1,7 @@
+{
+  "name": "Test WIF · mora.fly",
+  "symbol": "tWIF",
+  "description": "Devnet test token for the mora.fly demo. It has no value. mora.fly swaps it at the live CoinGecko price of WIF (EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm).",
+  "image": "https://coin-images.coingecko.com/coins/images/33566/large/dogwifhat.jpg?1702499428",
+  "external_url": "https://morafly.vercel.app"
+}

@@ -163,6 +163,17 @@ pub struct PolicyPaid {
     pub amount: u64,
 }
 
+// Santunan diantar dalam token pilihan pemilik: `usdc` keluar dari vault ke keeper, `amount_out` token
+// `mint` masuk ke pemilik, dengan harga saat cair.
+#[event]
+pub struct PayoutDelivered {
+    pub policy: Pubkey,
+    pub owner: Pubkey,
+    pub usdc: u64,
+    pub mint: Pubkey,
+    pub amount_out: u64,
+}
+
 #[event]
 pub struct PolicyRefunded {
     pub policy: Pubkey,

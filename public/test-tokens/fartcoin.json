@@ -1,0 +1,7 @@
+{
+  "name": "Test FARTCOIN · mora.fly",
+  "symbol": "tFARTCOIN",
+  "description": "Devnet test token for the mora.fly demo. It has no value. mora.fly swaps it at the live CoinGecko price of FARTCOIN (9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump).",
+  "image": "https://coin-images.coingecko.com/coins/images/50891/large/fart.jpg?1729503972",
+  "external_url": "https://morafly.vercel.app"
+}

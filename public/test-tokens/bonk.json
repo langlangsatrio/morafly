@@ -1,0 +1,7 @@
+{
+  "name": "Test BONK · mora.fly",
+  "symbol": "tBONK",
+  "description": "Devnet test token for the mora.fly demo. It has no value. mora.fly swaps it at the live CoinGecko price of BONK (DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263).",
+  "image": "https://coin-images.coingecko.com/coins/images/28600/large/bonk.jpg?1696527587",
+  "external_url": "https://morafly.vercel.app"
+}

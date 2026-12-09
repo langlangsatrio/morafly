@@ -1,0 +1,7 @@
+{
+  "name": "Test MEW · mora.fly",
+  "symbol": "tMEW",
+  "description": "Devnet test token for the mora.fly demo. It has no value. mora.fly swaps it at the live CoinGecko price of MEW (MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5).",
+  "image": "https://coin-images.coingecko.com/coins/images/36440/large/MEW.png?1711442286",
+  "external_url": "https://morafly.vercel.app"
+}

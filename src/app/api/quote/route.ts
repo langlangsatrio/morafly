@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { PublicKey } from "@solana/web3.js";
 import { z } from "zod";
-import { config, rules } from "@/lib/config";
+import { config, deskMode, rules } from "@/lib/config";
 import { db } from "@/lib/db";
 import { HttpError, handle, json, rateLimit } from "@/lib/api";
 import { USDC_MAINNET, freshToken, listTokens } from "@/lib/coingecko";
@@ -9,6 +9,8 @@ import { eligibility, lookupFlightKey, offerFor } from "@/lib/offer";
 import { payoutFor } from "@/lib/pricing";
 import { signQuote } from "@/lib/quote";
 import { toMicro } from "@/lib/money";
+import { fromBaseUnits, tokenUnitsForUsd } from "@/lib/desk";
+import { testSymbol, testTokenFor } from "@/lib/testTokens";
 
 const Body = z.object({
   flightKey: z.string(),
@@ -61,10 +63,15 @@ export const POST = handle(async (req: NextRequest) => {
   const allowed = (mint: string) => isUsdc(mint) || tokens.some((t) => t.mint === mint && t.eligible);
   if (!allowed(payToken)) throw new HttpError(400, "This payment token does not pass the liquidity filter.");
   if (!allowed(payoutMint)) throw new HttpError(400, "This payout token does not pass the liquidity filter.");
-  // On-chain, settle_policy selalu membayar USDC (pencairan memecoin lewat Jupiter belum ada di program).
-  // Jangan biarkan pembeli memilih token yang tidak akan dia terima.
-  if (config.ledgerMode === "chain" && !isUsdc(payoutMint)) {
-    throw new HttpError(400, "On-chain payouts are in USDC for now. Pick USDC as the payout token.");
+  // On-chain: santunan dalam token pilihan diantar keeper lewat settle_policy_in_token. Saat ini hanya meja tukar
+  // demo (devnet) yang bisa mengantarnya; di mainnet pencairan tetap USDC. Jangan biarkan pembeli memilih token
+  // yang tidak akan dia terima.
+  const desk = deskMode();
+  if (config.ledgerMode === "chain" && !isUsdc(payoutMint) && !(desk && testTokenFor(payoutMint))) {
+    throw new HttpError(400, "On-chain payouts are in USDC for this token. Pick USDC as the payout token.");
+  }
+  if (desk && !isUsdc(payToken) && !testTokenFor(payToken)) {
+    throw new HttpError(400, "On devnet you can pay with USDC or one of the test tokens.");
   }
 
   let payTokenAmt = (premium / 1e6).toFixed(6);
@@ -75,8 +82,15 @@ export const POST = handle(async (req: NextRequest) => {
     if (!t?.eligible) throw new HttpError(400, "Token price unavailable.");
     priceUsd = t.priceUsd;
     payTokenSymbol = t.symbol;
-    // premi dalam USDC dibagi harga token; ditambah ruang slippage 1% (Jupiter ExactOut memakai yang perlu saja)
-    payTokenAmt = (((premium / 1e6) / t.priceUsd) * (1 + rules.maxSlippageBps / 10_000)).toPrecision(8);
+    const tt = desk ? testTokenFor(payToken) : null;
+    if (tt) {
+      // Meja tukar demo: tepat di harga CoinGecko token asli, dibulatkan ke atas ke satuan terkecil.
+      payTokenSymbol = testSymbol(t.symbol);
+      payTokenAmt = fromBaseUnits(tokenUnitsForUsd(premium, t.priceUsd, tt.decimals, "up"), tt.decimals);
+    } else {
+      // premi dalam USDC dibagi harga token; ditambah ruang slippage 1% (Jupiter ExactOut memakai yang perlu saja)
+      payTokenAmt = (((premium / 1e6) / t.priceUsd) * (1 + rules.maxSlippageBps / 10_000)).toPrecision(8);
+    }
   }
 
   const now = Math.floor(Date.now() / 1000);
@@ -88,7 +102,8 @@ export const POST = handle(async (req: NextRequest) => {
     payout,
     ticketHash,
     buyer: wallet,
-    payoutMint: isUsdc(payoutMint) ? config.usdcMint : payoutMint,
+    // Di devnet polis menyimpan mint token tiruan: itu yang diantar keeper saat cair.
+    payoutMint: isUsdc(payoutMint) ? config.usdcMint : desk ? testTokenFor(payoutMint)!.mint : payoutMint,
     isDemo: info.isDemo,
     expiresAt: now + rules.quoteTtlSec,
   };

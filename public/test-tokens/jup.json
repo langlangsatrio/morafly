@@ -1,0 +1,7 @@
+{
+  "name": "Test JUP · mora.fly",
+  "symbol": "tJUP",
+  "description": "Devnet test token for the mora.fly demo. It has no value. mora.fly swaps it at the live CoinGecko price of JUP (JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN).",
+  "image": "https://coin-images.coingecko.com/coins/images/34188/large/jup.png?1704266489",
+  "external_url": "https://morafly.vercel.app"
+}

@@ -102,6 +102,7 @@ type Buy = {
   signer?: Keypair;
   skipEd25519?: boolean;
   as?: Keypair;
+  payoutMint?: PublicKey; // token pilihan untuk santunan (default USDC)
 };
 
 async function buy(o: Buy) {
@@ -118,7 +119,7 @@ async function buy(o: Buy) {
     payout,
     ticketHash: th,
     buyer: who.publicKey.toBase58(),
-    payoutMint: mint.toBase58(),
+    payoutMint: (o.payoutMint ?? mint).toBase58(),
     isDemo: o.isDemo ?? false,
     expiresAt: o.expiresAt ?? now() + 60,
   };
@@ -133,7 +134,7 @@ async function buy(o: Buy) {
       multiplierBps,
       premium: new BN(premium),
       payout: new BN(o.tamperPayout ?? payout),
-      payoutMint: mint,
+      payoutMint: o.payoutMint ?? mint,
       isDemo: fields.isDemo,
       expiresAt: new BN(fields.expiresAt),
     })
@@ -167,12 +168,12 @@ const updateFlight = (flightKey: string, delay: number, status: number, signer =
     .signers([signer])
     .rpc();
 
-async function settle(policy: PublicKey) {
+async function settle(policy: PublicKey, cranker: Keypair = payer) {
   const p = await program.account.policy.fetch(policy);
   return program.methods
     .settlePolicy()
     .accountsStrict({
-      cranker: payer.publicKey,
+      cranker: cranker.publicKey,
       pool,
       usdcMint: mint,
       flight: p.flight,
@@ -181,6 +182,7 @@ async function settle(policy: PublicKey) {
       vault,
       tokenProgram: TOKEN_PROGRAM_ID,
     })
+    .signers(cranker === payer ? [] : [cranker])
     .rpc();
 }
 
@@ -771,6 +773,90 @@ test("polis yang sudah dicairkan tidak bisa dijual; kolam dijeda menghentikan ju
     await setPaused(false);
   }
   await buyListing(other.policy, trader);
+});
+
+// ---- Santunan dalam token pilihan (settle_policy_in_token) ----
+let tokenMint: PublicKey; // token pilihan uji (mis. BONK, 5 desimal)
+
+async function settleInToken(policy: PublicKey, amountOut: number, o: { signer?: Keypair; tokenMint?: PublicKey } = {}) {
+  const p = await program.account.policy.fetch(policy);
+  const signer = o.signer ?? keeper;
+  const tm: PublicKey = o.tokenMint ?? p.payoutMint;
+  return program.methods
+    .settlePolicyInToken(new BN(amountOut))
+    .accountsStrict({
+      keeper: signer.publicKey,
+      pool,
+      usdcMint: mint,
+      flight: p.flight,
+      policy,
+      payoutMint: tm,
+      keeperUsdc: getAssociatedTokenAddressSync(mint, signer.publicKey),
+      keeperPayout: getAssociatedTokenAddressSync(tm, signer.publicKey),
+      ownerPayout: getAssociatedTokenAddressSync(tm, p.owner, true),
+      vault,
+      tokenProgram: TOKEN_PROGRAM_ID,
+    })
+    .signers([signer])
+    .rpc();
+}
+
+test("santunan dalam token: USDC ke keeper, token pilihan ke pemilik, pembukuan kolam sama", async () => {
+  tokenMint = await createMint(conn, payer, payer.publicKey, null, 5);
+  const keeperUsdc = (await getOrCreateAssociatedTokenAccount(conn, payer, mint, keeper.publicKey)).address;
+  const keeperTok = (await getOrCreateAssociatedTokenAccount(conn, payer, tokenMint, keeper.publicKey)).address;
+  const ownerTok = (await getOrCreateAssociatedTokenAccount(conn, payer, tokenMint, buyer.publicKey)).address;
+  await mintTo(conn, payer, tokenMint, keeperTok, payer, 10_000_000_000);
+
+  const { policy, payout, premium } = await buy({ flightKey: "TOK1-A", ticket: "k1", scheduledDep: now() + 3 * DAY, payoutMint: tokenMint });
+  assert.ok((await program.account.policy.fetch(policy)).payoutMint.equals(tokenMint));
+  await expectError(settleInToken(policy, 1_000), "NothingToSettle");
+
+  await updateFlight("TOK1-A", 70, 1);
+  // Selama jendela keeper, orang lain tidak bisa mencairkannya dalam USDC.
+  await expectError(settle(policy), "TokenPayoutPending");
+  // Hanya keeper pool ini yang boleh menjadi meja tukar.
+  const mallory = await newTrader(0);
+  await getOrCreateAssociatedTokenAccount(conn, payer, tokenMint, mallory.publicKey);
+  await expectError(settleInToken(policy, 1, { signer: mallory }), "NotKeeper");
+  await expectError(settleInToken(policy, 0), "InvalidTokenPayout");
+
+  const before = await poolState();
+  const [kU, oT, oU] = await Promise.all([balance(keeperUsdc), balance(ownerTok), balance(buyerUsdc)]);
+  await settleInToken(policy, 123_456_789);
+  const after = await poolState();
+  assert.equal((await balance(keeperUsdc)) - kU, payout, "santunan USDC ke meja tukar");
+  assert.equal((await balance(ownerTok)) - oT, 123_456_789, "pemilik menerima token pilihan");
+  assert.equal(await balance(buyerUsdc), oU, "pemilik tidak menerima USDC");
+  assert.equal(before.locked - after.locked, payout);
+  assert.equal(before.totalAssets - after.totalAssets, payout);
+  assert.equal(before.unearned - after.unearned, premium * 0.9);
+  assert.equal(after.payoutsTotal - before.payoutsTotal, payout);
+  assert.equal((await program.account.policy.fetch(policy)).status, 1);
+  await expectError(settleInToken(policy, 1), "PolicyNotActive");
+  await expectError(settle(policy), "PolicyNotActive");
+});
+
+test("santunan dalam token: polis USDC ditolak; keeper boleh mencairkan polis token dalam USDC", async () => {
+  const dep = now() + 3 * DAY;
+  const a = await buy({ flightKey: "TOK2-B", ticket: "k2", scheduledDep: dep });
+  const b = await buy({ flightKey: "TOK2-B", ticket: "k3", scheduledDep: dep, payoutMint: tokenMint });
+  await updateFlight("TOK2-B", 0, 3); // batal setelah polis dibeli: cair penuh
+  await expectRejected(settleInToken(a.policy, 1_000, { tokenMint: mint }), ["InvalidTokenPayout", "ConstraintDuplicateMutableAccount"]);
+  // Jalur cadangan: keeper (mis. harga token tidak tersedia) mencairkan dalam USDC tanpa menunggu.
+  const bal = await balance(buyerUsdc);
+  await settle(b.policy, keeper);
+  assert.equal((await balance(buyerUsdc)) - bal, b.payout);
+  await settle(a.policy);
+  assert.equal((await balance(buyerUsdc)) - bal, b.payout + a.payout);
+});
+
+test("santunan dalam token: tidak bisa untuk polis yang tidak cair", async () => {
+  const { policy } = await buy({ flightKey: "TOK3-C", ticket: "k4", scheduledDep: now() + 3 * DAY, payoutMint: tokenMint });
+  await updateFlight("TOK3-C", 10, 2); // berangkat, telat 10 menit: tutup tanpa santunan
+  await expectError(settleInToken(policy, 1_000), "NotAPayout");
+  await settle(policy); // siapa pun boleh menutupnya
+  assert.equal((await program.account.policy.fetch(policy)).status, 2);
 });
 
 function nullConfig() {

@@ -1,0 +1,7 @@
+{
+  "name": "Test JTO · mora.fly",
+  "symbol": "tJTO",
+  "description": "Devnet test token for the mora.fly demo. It has no value. mora.fly swaps it at the live CoinGecko price of JTO (jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL).",
+  "image": "https://coin-images.coingecko.com/coins/images/33228/large/jto.png?1701137022",
+  "external_url": "https://morafly.vercel.app"
+}

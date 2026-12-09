@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { PublicKey } from "@solana/web3.js";
 import { z } from "zod";
-import { config } from "@/lib/config";
+import { config, deskMode } from "@/lib/config";
 import { db } from "@/lib/db";
 import { demoControlKey } from "@/lib/demoControl";
 import { HttpError, handle, json, rateLimit } from "@/lib/api";
@@ -10,6 +10,9 @@ import { planSwapToUsdc } from "@/lib/jupiter";
 import { chainLedger } from "@/lib/ledger";
 import { connection } from "@/lib/solana";
 import { buyMessage } from "@/lib/simMessages";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { approveDeskBundle, deskPayIxs, fromBaseUnits, toBaseUnits } from "@/lib/desk";
+import { testSymbol, testTokenFor } from "@/lib/testTokens";
 
 const Body = z.object({ quoteId: z.string(), wallet: z.string() });
 
@@ -31,7 +34,29 @@ export const POST = handle(async (req: NextRequest) => {
   const buyer = new PublicKey(q.wallet);
   const payWithUsdc = q.payToken === USDC_MAINNET || q.payToken === config.usdcMint;
   let swap;
-  if (!payWithUsdc) {
+  let deskBundle = false;
+  if (!payWithUsdc && deskMode()) {
+    // Meja tukar demo (devnet): bayar dengan token tiruan sejumlah yang tertulis di quote.
+    const tt = testTokenFor(q.payToken);
+    if (!tt) throw new HttpError(400, "On devnet you can pay with USDC or one of the test tokens.");
+    const mint = new PublicKey(tt.mint);
+    const amount = toBaseUnits(q.payTokenAmt, tt.decimals);
+    const have = await connection()
+      .getTokenAccountBalance(getAssociatedTokenAddressSync(mint, buyer))
+      .then((r) => BigInt(r.value.amount))
+      .catch(() => BigInt(0));
+    if (have < amount) {
+      throw new HttpError(
+        400,
+        `You need ${fromBaseUnits(amount, tt.decimals)} ${testSymbol(tt.symbol)} and have ${fromBaseUnits(have, tt.decimals)}. Get test tokens below.`,
+      );
+    }
+    swap = {
+      instructions: await deskPayIxs(connection(), { buyer, testMint: mint, decimals: tt.decimals, amount, usdcMicro: Number(q.premium) }),
+      lookupTables: [],
+    };
+    deskBundle = true;
+  } else if (!payWithUsdc) {
     if (config.swapMode !== "jupiter") {
       throw new HttpError(400, "Paying with tokens other than USDC needs Jupiter (mainnet). On devnet, pay with USDC.");
     }
@@ -60,6 +85,8 @@ export const POST = handle(async (req: NextRequest) => {
     isDemo: q.isDemo,
     expiresAt: Math.floor(q.expiresAt.getTime() / 1000),
     swap,
+    // Meja tukar: /api/tx/send hanya menambah tanda tangan meja untuk instruksi yang dirakit di sini.
+    onInstructions: deskBundle ? (ixs) => approveDeskBundle(ixs, new Date(q.expiresAt.getTime() + 120_000)) : undefined,
   });
   return json({ mode: "chain", tx, policyId: q.ticketHash, demoKey: q.isDemo ? demoControlKey(q.ticketHash, q.wallet) : undefined });
 });

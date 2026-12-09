@@ -55,7 +55,8 @@ CoinGecko is the price layer of the product. Without it, "pay with any token, ge
 | **Pay and payout token picker** (`/buy`, `CoverWidget`) | Shows each token's live USD price, so the traveler sees what they pay and what the payout is worth in their token today. |
 | **Signed quotes** (`/api/quote`) | Converts the USDC premium into the amount of the pay token, plus a slippage buffer. Money paths only accept a price that is at most 60 seconds old. If no fresh price is available, the quote is refused. |
 | **Token eligibility filter** | Only tokens with at least $100k 24h volume and $250k liquidity can be used to pay or be paid. This protects travelers from thin memecoin markets. |
-| **Payout conversion** | At payout time the USDC amount is converted to the chosen token at the current CoinGecko price, and the policy page shows "Delivered as N BONK at $x". |
+| **Payout in your token** | At payout time the keeper reads the current CoinGecko price and calls `settle_policy_in_token`: in one transaction the vault releases the USDC payout and the policy owner receives payout ÷ price in their chosen token. The policy page shows "Delivered as N tWIF at $x". |
+| **Devnet swap desk** | Devnet has no market for BONK or WIF, so a swap desk stands in for Jupiter. It exchanges test tokens (tBONK, tWIF, …) at the live CoinGecko price of the real token: the buyer pays exactly premium ÷ price, and the payout is payout ÷ price. |
 | **Landing page** | Live prices in the hero payout card and the token swap example. |
 
 **Endpoint:** onchain DEX data, `GET /onchain/networks/solana/tokens/multi/{addresses}`. One call returns every candidate token at once (`price_usd`, `volume_usd.h24`, `total_reserve_in_usd`, `image_url`). The client is in [`src/lib/coingecko.ts`](src/lib/coingecko.ts).
@@ -71,15 +72,16 @@ mora.fly is a Solana program plus a web app that talks to it. Deployed on devnet
 **Anchor program** ([`program/programs/mora`](program/programs/mora), Anchor 0.32.1):
 
 - **Accounts:** `Pool`, `LpPosition`, `Flight`, `Policy`, `Listing` (all PDAs).
-- **11 instructions:** `initialize_pool`, `update_config`, `deposit_lp`, `request_withdraw`, `withdraw_lp`, `create_policy`, `update_flight`, `settle_policy`, `list_policy`, `cancel_listing`, `buy_listing`.
+- **12 instructions:** `initialize_pool`, `update_config`, `deposit_lp`, `request_withdraw`, `withdraw_lp`, `create_policy`, `update_flight`, `settle_policy`, `settle_policy_in_token`, `list_policy`, `cancel_listing`, `buy_listing`.
 - **Signed quotes:** the server signs a 169-byte quote (flight, departure time, premium, payout, multiplier, ticket hash, buyer, payout token, expiry). The program checks it through the Ed25519 instruction placed right before `create_policy`, so the price cannot be edited client-side.
 - **Automatic settlement:** the keeper can only call `update_flight`. `settle_policy` can be called by anyone, and the USDC always goes to the current policy owner. A 10% protocol fee goes to the treasury.
+- **Payout in the chosen token:** `settle_policy_in_token(amount_out)` is keeper-only. In one instruction the vault pays the USDC payout to the keeper and the keeper sends `amount_out` of the policy's payout token to the current owner. The pool's books change exactly as in a USDC payout. For one hour after the last flight update, only the keeper can settle such a policy in USDC instead; after that anyone can, so the owner is still paid if the keeper is down.
 - **USDC vault:** premiums go into a pool vault. Payouts are reserved ("locked") when a policy is sold, so the pool can always pay what it owes.
 - **Resale market:** `list_policy` / `buy_listing(expected_price)` transfer only `policy.owner`. The vault and the pool's risk are unchanged. 1% fee. Trading stops once any delay is recorded, and 24 hours before departure.
 - **Liquidity providers:** share-based deposits, with a withdrawal cooldown executed by the keeper so LPs cannot exit right before a known loss.
-- **26 tests** on a local validator ([`program/tests/mora.test.ts`](program/tests/mora.test.ts)).
+- **29 tests** on a local validator ([`program/tests/mora.test.ts`](program/tests/mora.test.ts)).
 
-**Web app:** Solana wallet adapter for connecting and signing. In chain mode every action (buy, list, buy a listing, deposit, withdraw) is a transaction signed by the user's wallet. Transactions are relayed through `/api/tx/send`, which only accepts transactions for this program, so the RPC URL never reaches the browser. Token swaps go through Jupiter on mainnet (`SWAP_MODE=jupiter`). On devnet, payments are in test USDC.
+**Web app:** Solana wallet adapter for connecting and signing. In chain mode every action (buy, list, buy a listing, deposit, withdraw) is a transaction signed by the user's wallet. Transactions are relayed through `/api/tx/send`, which only accepts transactions for this program, so the RPC URL never reaches the browser. Token swaps go through Jupiter on mainnet (`SWAP_MODE=jupiter`). On devnet (`SWAP_MODE=desk`) the swap desk does it inside the same transaction: the buyer's test tokens go to the desk, the desk mints the premium in test USDC, and `create_policy` takes it. The wallet signs first; `/api/tx/send` adds the desk's signature only for the exact instructions the server built for that quote.
 
 **Devnet addresses**
 
@@ -88,6 +90,14 @@ mora.fly is a Solana program plus a web app that talks to it. Deployed on devnet
 | Program | `AniwQTYNkp4Y3QmWattzLTX4KhwG3HHgS6dePv8L8utn` |
 | Pool | `w3vN7p4KjaxxaSW5iMcV7DYKBABndEf2EUQxLA4Jp4b` |
 | Test USDC mint | `Db9pvhRanxJd1ghcNXuLNp2Uj3uXD7CcbAfSCPPzFNKY` |
+| tBONK (test BONK) | `EHV3MjmLo3amr4UBLw2x6nX9zSik2yL7tZK2uWMGXk5u` |
+| tWIF (test WIF) | `ktgLHJCUCNsbBuEfAn3pHRCiM6PvTB9vkfMZTB7AmWZ` |
+| tJUP (test JUP) | `F8LUE6a8tUsTQsGxdAqGdPk7qUHiFxTDcwLTZzbftDCB` |
+| tPOPCAT (test POPCAT) | `GGM1oR4ZayzVxEnoKmYFP2QnjRh1KuQnFApmcLVvCQHz` |
+| tTRUMP (test TRUMP) | `7cnLreT6t8qxqjiwUf3EtMaJvNZtTcDyznFrmnUiehNG` |
+| tMEW (test MEW) | `DSuDKqBwxr1etsnVK6oMkxSk5cZTojUd8yAnpQXvSTSF` |
+| tFARTCOIN (test FARTCOIN) | `7c3gJmr1nWazjgeP5VM5nCLEcUWxWqz6xWYtECFSEmFU` |
+| tJTO (test JTO) | `wSXZfJ5Zh4XkAuFVetJaYcwi5JuFKjP5YykjZ3VV47S` |
 
 ## Run it locally
 
@@ -130,8 +140,8 @@ With `DEMO_MODE=true` (the default):
 
 1. Open `/buy` and click **Try a demo flight**. A test flight (`ZZ…`) leaving in 3 hours is created.
 2. At the e-ticket step click **Use a demo e-ticket**. It is a DKIM-signed demo email, checked by the same verifier as real airline emails.
-3. Pick a premium, choose the pay and payout tokens, connect a Solana wallet and pay.
-4. On the policy page use **Demo controls** (for example "Delay 65 min" or "Cancel flight"). They go through the same path as real data: keeper → `update_flight` → `settle_policy`. The payout appears on the policy.
+3. Pick a premium and connect a Solana wallet (set to devnet). Press **Get test tokens**: it sends 200 test USDC, about $50 each of tBONK, tWIF and tJUP, and a little SOL for fees. Choose the token you pay with and the token you want to be paid in, then pay.
+4. On the policy page use **Demo controls** (for example "Delay 65 min" or "Cancel flight"). They go through the same path as real data: keeper → `update_flight` → `settle_policy_in_token` (or `settle_policy` for USDC). The payout arrives in your wallet in the token you chose.
 5. Open **Market** to list the policy for resale, and **Pool** to add liquidity.
 
 Run the background keeper with `npm run keeper`, or press **Run keeper now** in `/admin` (uses `ADMIN_TOKEN` from `.env.local`).
@@ -150,7 +160,7 @@ npm run build && npm run start:devnet   # web app on :3300 against the devnet pr
 npm run keeper:devnet                   # keeper for devnet (separate process)
 ```
 
-`start:devnet` reads `.env.chain.devnet.local` (written by `npm run chain:setup:devnet`). In chain + demo mode, **Get test USDC** gives a wallet 200 test USDC and 0.02 SOL. The public devnet RPC often returns 429; set `SOLANA_RPC_URL` to a private devnet RPC for smoother demos.
+`start:devnet` reads `.env.chain.devnet.local` (written by `npm run chain:setup:devnet`). In chain + demo mode, **Get test tokens** gives a wallet 200 test USDC, about $50 each of tBONK, tWIF and tJUP, and 0.02 SOL. The test tokens are created by `npm run tokens:setup:devnet` (addresses in `src/lib/testTokens.devnet.json`). `PAY=BONK PAYOUT=WIF npm run demo:devnet` runs the whole flow from the command line. The public devnet RPC often returns 429; set `SOLANA_RPC_URL` to a private devnet RPC for smoother demos.
 
 ### Deploy on Vercel
 
@@ -164,7 +174,7 @@ npm run keeper:devnet                   # keeper for devnet (separate process)
 
 ```bash
 npm run program:build   # build .so + IDL and copy the IDL to src/idl (needs anchor 0.32.1)
-npm run program:test    # 26 tests on a local validator
+npm run program:test    # 29 tests on a local validator
 npm run smoke           # end-to-end API test in sim mode (server must be running)
 ```
 
@@ -176,6 +186,7 @@ Build note: recent Solana crates use Rust edition 2024, so `program/build.sh` us
 src/app/            pages (/ /buy /policy/[id] /policies /market /pool /admin) and API routes
 src/components/     CoverWidget (buy flow), PolicyCard, market and pool UI, wallet provider
 src/lib/coingecko.ts  CoinGecko client: prices, eligibility filter, shared cache
+src/lib/desk.ts     devnet swap desk: pay and payout in test tokens at CoinGecko prices
 src/lib/ledger/     rules (same as the program), sim (Postgres), chain (Anchor client)
 src/lib/ticket/     e-ticket DKIM verification and parsers
 src/lib/flights/    flight data sources: demo, AirLabs, aviationstack
@@ -194,7 +205,7 @@ scripts/            key generation, seeding, keeper, devnet setup, smoke tests
 
 ## Known limitations
 
-- Onchain payouts are currently always sent in USDC. Converting the payout into the chosen token onchain (via Jupiter at settle time) is not built yet. In simulation mode the token amount is calculated from the CoinGecko price at payout time.
-- Jupiter swaps only work on mainnet. On devnet, payment is in test USDC and other tokens show their price only.
+- On devnet the swap desk stands in for a market. It trusts the server's CoinGecko price and mints test tokens, so it shows the flow, not real liquidity. On mainnet, buying the payout token through Jupiter at settle time is not built yet, so mainnet payouts would be in USDC.
+- Paying in SOL is not offered on devnet (there is no test version of it); USDC and the eight test tokens are.
 - A dedicated e-ticket parser exists for Traveloka emails. Other issuers use a generic parser that requires the flight number and date in the signed email body. PDF tickets are refused because a PDF carries no issuer signature.
 - Route delay statistics are seeded estimates (`scripts/seed.ts`).

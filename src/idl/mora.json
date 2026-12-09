@@ -914,6 +914,127 @@
       "args": []
     },
     {
+      "name": "settle_policy_in_token",
+      "docs": [
+        "Santunan dalam token pilihan pemilik (mis. BONK). Hanya keeper, yang juga berperan sebagai meja tukar:",
+        "dalam satu instruksi vault membayar santunan USDC ke keeper, dan keeper mengirim `amount_out` token",
+        "`policy.payout_mint` ke pemilik polis saat itu. `amount_out` dihitung server dari harga CoinGecko saat cair.",
+        "Pembukuan kolam sama persis dengan jalur cair di settle_policy. Refund dan tutup tetap lewat settle_policy."
+      ],
+      "discriminator": [
+        46,
+        199,
+        165,
+        186,
+        96,
+        148,
+        88,
+        81
+      ],
+      "accounts": [
+        {
+          "name": "keeper",
+          "docs": [
+            "Keeper pool ini, sekaligus meja tukar: menerima USDC santunan, mengirim token pilihan."
+          ],
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "flight",
+            "policy"
+          ]
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "flight",
+          "writable": true
+        },
+        {
+          "name": "policy",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  108,
+                  105,
+                  99,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "policy.ticket_hash",
+                "account": "Policy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "payout_mint"
+        },
+        {
+          "name": "keeper_usdc",
+          "writable": true
+        },
+        {
+          "name": "keeper_payout",
+          "writable": true
+        },
+        {
+          "name": "owner_payout",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount_out",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "update_config",
       "discriminator": [
         29,
@@ -1227,6 +1348,19 @@
       ]
     },
     {
+      "name": "PayoutDelivered",
+      "discriminator": [
+        25,
+        59,
+        50,
+        152,
+        48,
+        103,
+        44,
+        23
+      ]
+    },
+    {
       "name": "PolicyClosed",
       "discriminator": [
         19,
@@ -1500,6 +1634,21 @@
       "code": 6038,
       "name": "NotSeller",
       "msg": "Only the seller can cancel an active listing"
+    },
+    {
+      "code": 6039,
+      "name": "TokenPayoutPending",
+      "msg": "This cover pays in its chosen token; the keeper delivers it first, USDC settlement opens after the grace period"
+    },
+    {
+      "code": 6040,
+      "name": "NotAPayout",
+      "msg": "Only a cover that pays out now can be settled in a token"
+    },
+    {
+      "code": 6041,
+      "name": "InvalidTokenPayout",
+      "msg": "Token payout needs a non-USDC payout token and an amount above zero"
     }
   ],
   "types": [
@@ -1770,6 +1919,34 @@
           {
             "name": "bump",
             "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PayoutDelivered",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "policy",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc",
+            "type": "u64"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount_out",
+            "type": "u64"
           }
         ]
       }

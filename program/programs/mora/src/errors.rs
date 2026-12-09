@@ -81,4 +81,11 @@ pub enum CoverError {
     CannotBuyOwn,
     #[msg("Only the seller can cancel an active listing")]
     NotSeller,
+    // Santunan dalam token pilihan. Ditambahkan di akhir supaya kode error yang sudah ada tidak bergeser.
+    #[msg("This cover pays in its chosen token; the keeper delivers it first, USDC settlement opens after the grace period")]
+    TokenPayoutPending,
+    #[msg("Only a cover that pays out now can be settled in a token")]
+    NotAPayout,
+    #[msg("Token payout needs a non-USDC payout token and an amount above zero")]
+    InvalidTokenPayout,
 }

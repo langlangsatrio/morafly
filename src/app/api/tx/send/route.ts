@@ -7,6 +7,7 @@ import { connection, programId } from "@/lib/solana";
 import { invalidatePoolCache } from "@/lib/ledger/chain";
 import { invalidateMarketFeed } from "@/lib/marketFeed";
 import { recordMarketTx, touchesMarket } from "@/lib/marketHistory";
+import { consumeDeskApprovals, cosignWithDesk } from "@/lib/desk";
 
 const Body = z.object({ tx: z.string().max(4000) });
 const CONFIRM_TIMEOUT_MS = 60_000;
@@ -33,6 +34,9 @@ export const POST = handle(async (req: NextRequest) => {
     throw new HttpError(400, "This endpoint only relays mora.fly transactions.");
   }
 
+  // Bayar dengan token tiruan (devnet): meja tukar menandatangani setelah wallet, hanya untuk isi yang dirakit server.
+  const deskApprovals = await cosignWithDesk(tx);
+
   const conn = connection();
   let sig: string;
   try {
@@ -54,6 +58,7 @@ export const POST = handle(async (req: NextRequest) => {
       throw new HttpError(400, explainTxError(detail?.meta?.logMessages ?? [], JSON.stringify(st.err)));
     }
     if (st?.confirmationStatus === "confirmed" || st?.confirmationStatus === "finalized") {
+      await consumeDeskApprovals(deskApprovals).catch(() => {});
       invalidatePoolCache(); // isi kolam berubah: jangan tampilkan angka lama
       // Listing / pembelian di pasar sekunder: catat untuk grafik harga. Gagal mencatat tidak menggagalkan transaksi.
       if (touchesMarket(tx)) await recordMarketTx(sig).catch((e) => console.warn("market history:", (e as Error).message));
