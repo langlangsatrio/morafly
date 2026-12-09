@@ -132,9 +132,9 @@ export default function MarketPage() {
       {live && data.all.flights === 0 && (
         <div className="card flex flex-col items-center gap-4 rounded-3xl p-12 text-center">
           <p className="display text-2xl">Nothing for sale right now.</p>
-          <p className="max-w-md text-sm text-fog">Own a cover? Open it from My policies and set a price.</p>
+          <p className="max-w-md text-sm text-fog">Own a cover? Open it from My covers and set a price.</p>
           <Link href="/policies" className="btn-ink rounded-full px-5 py-3 text-sm font-semibold">
-            My policies →
+            My covers →
           </Link>
         </div>
       )}

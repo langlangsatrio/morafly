@@ -27,7 +27,7 @@ export default function PoliciesPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-[13px] text-fog">Wallet</p>
-          <h1 className="display mt-3 text-5xl">My policies</h1>
+          <h1 className="display mt-3 text-5xl">My covers</h1>
         </div>
         {list && list.length > 0 && (
           <div className="flex gap-8 text-right">
