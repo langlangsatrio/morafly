@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import Link from "next/link";
 import { ErrorText, PlaneIcon } from "@/components/ui";
 import { OddsChart } from "@/components/OddsChart";
-import { api, pct, shortAddr, usdc } from "@/lib/client";
+import { api, shortAddr, usdc } from "@/lib/client";
+import { fairPrice, vsFair } from "@/lib/fairPrice";
 import {
   DEFAULT_MARKET_QUERY,
   MARKET_FILTERS,
@@ -333,22 +334,24 @@ function FlightGroup({ g }: { g: Group }) {
 
 function ListingRow({ r }: { r: Row }) {
   const { listing: l, detail: d } = r;
-  const implied = l.price / d.policy.payout;
-  const cheap = implied < r.pricedOdds;
+  const deal = vsFair(l.price, fairPrice(d.policy.payout, r.pricedOdds));
   return (
     <li>
       <Link href={`/policy/${d.policy.id}`} className="group flex items-center gap-4 py-4">
         <div className="min-w-0 flex-1">
-          <p className="text-lg font-semibold tabular-nums text-ink">
-            {usdc(l.price)} <span className="text-xs font-normal text-fog">USDC</span>
+          <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="text-lg font-semibold tabular-nums text-ink">
+              {usdc(l.price)} <span className="text-xs font-normal text-fog">USDC</span>
+            </span>
+            {deal.cheap ? (
+              <span className="rounded-full bg-mint/20 px-2.5 py-0.5 text-xs font-medium text-cash">{deal.text}</span>
+            ) : (
+              <span className="text-xs text-fog">{deal.text}</span>
+            )}
           </p>
           <p className="text-xs text-fog">
             pays <span className="font-medium text-cash">{usdc(d.policy.payout)}</span> if late · seller {shortAddr(l.seller)}
           </p>
-        </div>
-        <div className="text-right">
-          <p className="text-sm font-medium tabular-nums">{pct(implied)}</p>
-          <p className={`text-xs ${cheap ? "text-cash" : "text-fog"}`}>{cheap ? "below model" : "above model"}</p>
         </div>
         <span className="rounded-full bg-ink px-4 py-2 text-[13px] font-medium text-white transition-transform duration-300 group-hover:translate-x-0.5">
           Buy →

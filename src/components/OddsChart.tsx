@@ -69,7 +69,7 @@ export function OddsChart({ points, model }: { points: MarketPoint[]; model: num
           </li>
           <li className="flex items-center gap-1.5">
             <span className="w-4 border-t-2 border-dashed border-ink/30" />
-            Our model
+            Our estimate
           </li>
         </ul>
       </div>
@@ -80,7 +80,7 @@ export function OddsChart({ points, model }: { points: MarketPoint[]; model: num
             width={w}
             height={H}
             role="img"
-            aria-label={`Market odds moved from ${pct(data[0].odds)} to ${pct(last.odds)} over ${data.length} trades and listings. Our model: ${pct(model)}.`}
+            aria-label={`Market odds moved from ${pct(data[0].odds)} to ${pct(last.odds)} over ${data.length} trades and listings. Our estimate: ${pct(model)}.`}
             onPointerMove={onMove}
             onPointerLeave={() => setHover(null)}
             className="block touch-none select-none"
@@ -96,7 +96,7 @@ export function OddsChart({ points, model }: { points: MarketPoint[]; model: num
             <line x1={PAD.left} x2={w - PAD.right} y1={y(model)} y2={y(model)} stroke="rgba(30,27,35,0.3)" strokeWidth={1.5} strokeDasharray="4 4" />
             {/* Label model di kiri: titik terbaru (kanan) biasanya paling jauh dari harga awal, jadi kiri lebih lega. */}
             <text x={PAD.left + 6} y={y(model) + (data[0] && y(data[0].odds) < y(model) ? 14 : -6)} className="fill-fog text-[11px]">
-              model {pct(model)}
+              our estimate {pct(model)}
             </text>
 
             {h && <line x1={x(h.t)} x2={x(h.t)} y1={PAD.top} y2={PAD.top + ih} stroke="rgba(30,27,35,0.15)" />}

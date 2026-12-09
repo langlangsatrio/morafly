@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { api, fmtTime, pct, shortAddr, usdc, type PolicyDetail } from "@/lib/client";
+import { fairPrice, vsFair } from "@/lib/fairPrice";
 import { Button, ErrorText, WalletButton } from "./ui";
 import { useWalletAction, type ActionPayload } from "./useWalletAction";
 
@@ -26,7 +27,7 @@ export function ResalePanel({ d, onChanged, sample }: { d: PolicyDetail; onChang
   const isOwner = me === p.owner;
   const listing = m.listing;
   const fee = (x: number) => Math.floor((x * m.feeBps) / 10_000);
-  const modelPrice = Math.floor(p.payout * m.pricedOdds);
+  const fair = Math.floor(fairPrice(p.payout, m.pricedOdds));
 
   async function run(kind: string, body: Record<string, unknown>, success: string) {
     setBusy(kind);
@@ -68,17 +69,16 @@ export function ResalePanel({ d, onChanged, sample }: { d: PolicyDetail; onChang
       );
     }
     if (!listing.live) return done ? <Done text={done} /> : null;
-    const implied = listing.price / p.payout;
+    const deal = vsFair(listing.price, fair);
     return (
-      <Panel eyebrow="Resale" title={`This cover is for sale`}>
+      <Panel eyebrow="Resale" title="This cover is for sale" badge={deal.cheap ? "Good deal" : undefined}>
         <p className="mt-2 text-sm text-fog">
           Sold by {shortAddr(listing.seller)}. Buy it and the payout goes to your wallet if this flight is delayed 60+ minutes or cancelled.
         </p>
         <Row>
-          <Figure label="Price" value={`${usdc(listing.price)} USDC`} />
+          <Figure label="Price" value={`${usdc(listing.price)} USDC`} hint={deal.text} hintTone={deal.cheap ? "cash" : undefined} />
           <Figure label="Pays if late" value={`${usdc(p.payout)} USDC`} tone="cash" />
-          <Figure label="Price implies" value={pct(implied)} hint="chance of payout" />
-          <Figure label="Our model" value={pct(m.pricedOdds)} hint={implied < m.pricedOdds ? "below model" : "above model"} />
+          <Figure label="Fair price" value={`${usdc(fair)} USDC`} hint={`${pct(m.pricedOdds)} chance of delay × ${usdc(p.payout)}`} />
         </Row>
         <div className="mt-5 flex flex-wrap items-center gap-3">
           {sample ? (
@@ -123,7 +123,7 @@ export function ResalePanel({ d, onChanged, sample }: { d: PolicyDetail; onChang
   const closesAt = f && !f.isDemo ? new Date(f.scheduledDep).getTime() - 24 * 3600_000 : null;
   const listExpiry = () => Math.floor((closesAt ?? Date.now() + 24 * 3600_000) / 1000);
   const suggestions = [
-    { label: "Model price", value: modelPrice },
+    { label: "Fair price", value: fair },
     { label: "What you paid", value: p.premium },
   ].filter((s) => s.value > 0 && s.value < p.payout);
 
@@ -167,7 +167,7 @@ export function ResalePanel({ d, onChanged, sample }: { d: PolicyDetail; onChang
       </div>
       <p className="mt-3 text-xs text-fog">
         {valid
-          ? `You receive ${usdc(micro - fee(micro))} USDC (${m.feeBps / 100}% fee) · price implies a ${pct(micro / p.payout)} chance of payout · `
+          ? `You receive ${usdc(micro - fee(micro))} USDC (${m.feeBps / 100}% fee) · ${vsFair(micro, fair).text} · `
           : `Price must be below the ${usdc(p.payout)} USDC payout · `}
         {closesAt ? `stays up until 24 hours before departure (${fmtTime(new Date(closesAt).toISOString())})` : "stays up for 24 hours"}
       </p>
@@ -176,26 +176,29 @@ export function ResalePanel({ d, onChanged, sample }: { d: PolicyDetail; onChang
   );
 }
 
-function Panel({ eyebrow, title, children }: { eyebrow: string; title: string; children: React.ReactNode }) {
+function Panel({ eyebrow, title, badge, children }: { eyebrow: string; title: string; badge?: string; children: React.ReactNode }) {
   return (
     <div className="card animate-rise rounded-[28px] p-6 sm:p-7">
       <p className="micro">{eyebrow}</p>
-      <h2 className="display mt-2 text-2xl">{title}</h2>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <h2 className="display text-2xl">{title}</h2>
+        {badge && <span className="rounded-full bg-mint/20 px-2.5 py-1 text-xs font-medium text-cash">{badge}</span>}
+      </div>
       {children}
     </div>
   );
 }
 
 function Row({ children }: { children: React.ReactNode }) {
-  return <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">{children}</div>;
+  return <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3">{children}</div>;
 }
 
-function Figure({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: "cash" }) {
+function Figure({ label, value, hint, tone, hintTone }: { label: string; value: string; hint?: string; tone?: "cash"; hintTone?: "cash" }) {
   return (
     <div>
       <p className="micro">{label}</p>
       <p className={`mt-1.5 text-lg font-medium tabular-nums ${tone === "cash" ? "text-cash" : "text-ink"}`}>{value}</p>
-      {hint && <p className="text-xs text-fog">{hint}</p>}
+      {hint && <p className={`text-xs ${hintTone === "cash" ? "font-medium text-cash" : "text-fog"}`}>{hint}</p>}
     </div>
   );
 }

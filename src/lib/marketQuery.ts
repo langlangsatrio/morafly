@@ -1,6 +1,7 @@
 // Cari, saring, urutkan, dan bagi per halaman isi pasar sekunder. Dipakai /api/market (di atas isi pasar yang
 // sudah di-cache) dan oleh halaman Market untuk membaca/menulis parameter di URL. Fungsi murni, tanpa I/O.
 
+import { fairPrice, vsFair } from "./fairPrice";
 import type { MarketGroup, MarketResponse, MarketRow } from "./marketSample";
 
 export const MARKET_SORTS = {
@@ -10,7 +11,7 @@ export const MARKET_SORTS = {
   payout: "Biggest payout",
   newest: "Newest listing",
 } as const;
-export const MARKET_FILTERS = { all: "All", deals: "Below model", traded: "Has sales" } as const;
+export const MARKET_FILTERS = { all: "All", deals: "Good deals", traded: "Has sales" } as const;
 export type MarketSort = keyof typeof MARKET_SORTS;
 export type MarketFilter = keyof typeof MARKET_FILTERS;
 
@@ -58,7 +59,7 @@ export function marketSearchParams(q: MarketQuery) {
 }
 
 const time = (v: string | Date | null | undefined) => (v ? new Date(v).getTime() : Number.POSITIVE_INFINITY);
-const belowModel = (r: MarketRow) => r.listing.price / r.detail.policy.payout < r.pricedOdds;
+const goodDeal = (r: MarketRow) => vsFair(r.listing.price, fairPrice(r.detail.policy.payout, r.pricedOdds)).cheap;
 const words = (s: string) => s.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
 
 // Tiap kata harus cocok (awal kata) dengan nomor penerbangan, penerbangan asli yang ditiru, atau kode bandara.
@@ -89,8 +90,8 @@ export function queryMarket(feed: MarketResponse, q: MarketQuery): MarketPage {
   const groups = feed.flights
     .filter((g) => matches(g, terms))
     .map((g) => {
-      // Saringan "Below model" juga menyaring baris di dalam penerbangan: yang tampil hanya yang di bawah harga model.
-      const listings = (q.filter === "deals" ? g.listings.filter(belowModel) : [...g.listings]).sort(
+      // Saringan "Good deals" juga menyaring baris di dalam penerbangan: yang tampil hanya yang di bawah harga wajar.
+      const listings = (q.filter === "deals" ? g.listings.filter(goodDeal) : [...g.listings]).sort(
         (a, b) => a.listing.price - b.listing.price,
       );
       return { ...g, listings };

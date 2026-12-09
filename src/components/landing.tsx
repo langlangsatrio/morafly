@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, fmtToken, fmtUsdPrice, usdc, type PolicyDetail, type TokenInfo } from "@/lib/client";
+import { fairPrice, vsFair } from "@/lib/fairPrice";
 import { CoinGeckoAttribution, PlaneIcon, SplitFlap, TokenBadge, usePoolUnit } from "./ui";
 import { Spotlight, SpotlightDots, useAutoplay } from "./Spotlight";
 
@@ -601,7 +602,8 @@ function useListings(): { listings: Listing[]; live: boolean } {
 }
 
 function ListingCard({ l }: { l: Listing }) {
-  const implied = l.price / l.payout;
+  const fair = Math.round(fairPrice(l.payout, l.model) * 100) / 100;
+  const deal = vsFair(l.price, fair);
   const money = (x: number) => (Number.isInteger(x) ? `$${x}` : `$${x.toFixed(2)}`);
   return (
     <div className="card rounded-[28px] p-6 sm:p-7">
@@ -637,14 +639,12 @@ function ListingCard({ l }: { l: Listing }) {
 
       <div className="mt-5 grid grid-cols-2 gap-3 text-sm">
         <div className="rounded-2xl bg-canvas p-3">
-          <p className="text-xs text-fog">Price implies</p>
-          <p className="mt-0.5 font-medium">{Math.round(implied * 100)}% chance of delay</p>
+          <p className="text-xs text-fog">Fair price</p>
+          <p className="mt-0.5 font-medium">{money(fair)}</p>
         </div>
-        <div className="rounded-2xl bg-canvas p-3">
-          <p className="text-xs text-fog">Our model</p>
-          <p className="mt-0.5 font-medium">
-            {Math.round(l.model * 100)}% <span className="font-normal text-fog">· {implied < l.model ? "a bargain" : "pricey"}</span>
-          </p>
+        <div className={`rounded-2xl p-3 ${deal.cheap ? "bg-mint/20" : "bg-canvas"}`}>
+          <p className={`text-xs ${deal.cheap ? "font-medium text-cash" : "text-fog"}`}>{deal.cheap ? "Good deal" : "Asking more"}</p>
+          <p className={`mt-0.5 font-medium ${deal.cheap ? "text-cash" : ""}`}>{deal.text}</p>
         </div>
       </div>
 
