@@ -162,9 +162,9 @@ export default function PoolPage() {
         </div>
       </div>
 
-      {/* Bagan: satu premi diikuti sampai ke tiap LP, plus kalkulator ilustrasi. */}
+      {/* Cara LP mendapat uang (dari 100 penerbangan) plus kalkulator ilustrasi. */}
       <Reveal>
-        <LpExplainer lps={data?.lps ?? []} navMicro={p?.nav ?? 0} unit={unit} />
+        <LpExplainer navMicro={p?.nav ?? 0} unit={unit} />
       </Reveal>
 
       {/* Kinerja LP: dihitung dari angka pool yang tercatat, bukan proyeksi. */}
