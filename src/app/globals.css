@@ -1,0 +1,507 @@
+@import "tailwindcss";
+
+/* Folder program Anchor dan data lokal (validator, ledger, rilis Agave) bukan sumber kelas CSS. */
+@source not "../../program";
+@source not "../../.data";
+
+/* Tema terang: kanvas abu dingin, kartu putih. Aksen dari palet "Stratosphere & Vapor":
+   teks Deep Stratosphere, CTA Electric Sky Cyan, status aktif/santunan Mint Altitude. */
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-funnel);
+
+  /* Palet "golden hour", diambil dari foto langit senja di hero (public/lp2/sky.webp):
+     krem awan, emas matahari, dan abu-ungu senja di bagian bawah foto. */
+  --color-canvas: #f6f2ec; /* krem awan */
+  --color-ink: #1e1b23; /* senja gelap */
+  --color-mist: #4a4246; /* teks sekunder */
+  --color-fog: #766c68; /* teks redup (kontras 4.6 di kanvas) */
+  --color-line: #ebe4da;
+  --color-cash: #0d9e6b; /* santunan, sukses */
+  --color-mint: #14f195; /* dipakai sebagai isian tipis (bg-mint/20) */
+  --color-jet: #f5a83a; /* emas matahari: tombol utama, isian */
+  --color-jet-deep: #9a4f0e; /* emas versi gelap untuk TEKS di latar terang (kontras ≥5) */
+  --color-flap: #c2490f; /* telat, peringatan: jingga tua */
+  --color-alert: #e1484f;
+
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+html {
+  color-scheme: light;
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Garis kolom tipis di belakang konten (empat kolom, mengikuti lebar halaman). */
+.column-guides {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+}
+.column-guides > div {
+  width: min(100% - 2rem, 72rem);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-left: 1px solid rgba(11, 11, 14, 0.045);
+}
+.column-guides > div > span {
+  border-right: 1px solid rgba(11, 11, 14, 0.045);
+}
+
+@layer components {
+  .card {
+    background: #fff;
+    border: 1px solid rgba(11, 11, 14, 0.06);
+    box-shadow:
+      0 1px 2px rgba(11, 11, 14, 0.04),
+      0 18px 48px -24px rgba(11, 11, 14, 0.14);
+  }
+  .card-soft {
+    background: rgba(255, 255, 255, 0.6);
+    border: 1px solid rgba(11, 11, 14, 0.06);
+    backdrop-filter: blur(12px);
+  }
+  /* Tombol utama (CTA): emas matahari dengan teks senja gelap. */
+  .btn-ink {
+    background: var(--color-jet);
+    color: var(--color-ink);
+    box-shadow: 0 4px 16px rgba(154, 79, 14, 0.16);
+  }
+  .btn-ink:hover {
+    background: #f7b553;
+    box-shadow: 0 6px 20px rgba(154, 79, 14, 0.22);
+  }
+  .btn-soft {
+    background: rgba(11, 11, 14, 0.055);
+    color: var(--color-ink);
+  }
+  .btn-soft:hover {
+    background: rgba(11, 11, 14, 0.09);
+  }
+  .field {
+    background: #faf7f2;
+    border: 1px solid rgba(11, 11, 14, 0.07);
+    border-radius: 16px;
+    color: var(--color-ink);
+    outline: none;
+    transition:
+      border-color 0.2s,
+      box-shadow 0.2s,
+      background 0.2s;
+  }
+  .field:hover {
+    background: #f5f0e8;
+  }
+  .field:focus {
+    background: #fff;
+    border-color: rgba(214, 140, 40, 0.6);
+    box-shadow: 0 0 0 4px rgba(245, 168, 58, 0.18);
+  }
+  .field::placeholder {
+    color: #a89f99;
+  }
+  .micro {
+    font-family: var(--font-geist-mono), monospace;
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-fog);
+  }
+  .display {
+    font-family: var(--font-funnel), var(--font-geist-sans), sans-serif;
+    font-weight: 500;
+    letter-spacing: -0.035em;
+    line-height: 1.1;
+  }
+
+  /* Satu sel papan split-flap, versi terang. */
+  .flap-cell {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    width: 0.8em;
+    height: 1.3em;
+    margin-right: 2px;
+    border-radius: 4px;
+    background: linear-gradient(180deg, #ffffff 0%, #f3f3f6 49%, #ebebef 51%, #f5f5f8 100%);
+    box-shadow:
+      inset 0 0 0 1px rgba(11, 11, 14, 0.07),
+      0 1px 1px rgba(11, 11, 14, 0.05);
+    font-family: var(--font-geist-mono), monospace;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+  .flap-cell::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 1px;
+    background: rgba(11, 11, 14, 0.1);
+  }
+  .flap-cell.flipping {
+    animation: flap 0.09s linear;
+  }
+
+  /* Sel split-flap di papan gelap (hero). */
+  .board-dark .flap-cell {
+    background: linear-gradient(180deg, #2f2a35 0%, #29252f 49%, #1e1b23 51%, #25212b 100%);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.05),
+      0 1px 1px rgba(0, 0, 0, 0.3);
+  }
+  .board-dark .flap-cell::after {
+    background: rgba(0, 0, 0, 0.5);
+  }
+
+  /* Lubang perforasi boarding pass. */
+  .perforation {
+    background-image: radial-gradient(circle, rgba(11, 11, 14, 0.14) 1.5px, transparent 1.6px);
+    background-size: 12px 6px;
+    background-repeat: repeat-x;
+    background-position: center;
+    height: 6px;
+  }
+}
+
+/* Muncul saat discroll: naik sedikit, buram ke tajam. */
+.reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  filter: blur(6px);
+  transition:
+    opacity 0.8s var(--ease-out-soft),
+    transform 0.8s var(--ease-out-soft),
+    filter 0.8s var(--ease-out-soft);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+.reveal[data-shown="true"] {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+
+@keyframes flap {
+  0% {
+    transform: rotateX(0deg);
+  }
+  50% {
+    transform: rotateX(80deg);
+  }
+  100% {
+    transform: rotateX(0deg);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+.animate-rise {
+  animation: rise 0.6s var(--ease-out-soft) both;
+}
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+.animate-marquee {
+  animation: marquee 45s linear infinite;
+}
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+@keyframes confetti {
+  0% {
+    transform: translateY(-10px) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(320px) rotate(540deg);
+    opacity: 0;
+  }
+}
+
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(13, 158, 107, 0.4);
+  }
+  100% {
+    box-shadow: 0 0 0 10px rgba(13, 158, 107, 0);
+  }
+}
+.pulse-ring {
+  animation: pulse-ring 1.8s ease-out infinite;
+}
+
+@keyframes scan {
+  0% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(200%);
+  }
+}
+
+/* Gumpalan warna lembut yang bergerak pelan. */
+@keyframes drift {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(4%, -6%) scale(1.08);
+  }
+}
+.blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(60px);
+  animation: drift 14s ease-in-out infinite;
+}
+
+/* Kapsul bercahaya hijau (notifikasi santunan). */
+@keyframes glow-breathe {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px rgba(13, 158, 107, 0.08),
+      0 0 60px 10px rgba(110, 231, 170, 0.35),
+      0 30px 80px -20px rgba(13, 158, 107, 0.35);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px rgba(13, 158, 107, 0.1),
+      0 0 90px 22px rgba(110, 231, 170, 0.5),
+      0 30px 80px -20px rgba(13, 158, 107, 0.45);
+  }
+}
+.glow-capsule {
+  animation: glow-breathe 4s ease-in-out infinite;
+}
+
+/* Kata di headline hero yang berganti: naik sedikit, buram ke tajam (mekanisme seperti desk.sol). */
+@keyframes cycler-in {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(0.35em);
+  }
+  to {
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+}
+.cycler-in {
+  animation: cycler-in 0.55s var(--ease-out-soft) both;
+}
+
+@keyframes swap-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-swap {
+  animation: swap-in 0.5s var(--ease-out-soft) both;
+}
+
+/* Titik yang mengalir di penghubung bagan LP: menurun di HP, mendatar di layar lebar. */
+.flow-dot {
+  left: 50%;
+  margin-left: -5px;
+  animation: flow-y 1.8s ease-in-out infinite;
+}
+@media (min-width: 1024px) {
+  .flow-dot {
+    left: 0;
+    margin-left: 0;
+    top: 50%;
+    margin-top: -5px;
+    animation-name: flow-x;
+  }
+}
+.flow-drop {
+  left: 50%;
+  margin-left: -5px;
+  animation: flow-y 1.8s ease-in-out infinite;
+}
+@keyframes flow-x {
+  0% { left: 0; opacity: 0; }
+  20% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { left: calc(100% - 10px); opacity: 0; }
+}
+@keyframes flow-y {
+  0% { top: 0; opacity: 0; }
+  20% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { top: calc(100% - 10px); opacity: 0; }
+}
+
+/* Hero /lp2: teks yang berganti menggulung naik di tempat (kotaknya tetap), dan titik yang turun sekali per skenario. */
+/* Murni geser (tanpa transparansi/blur): teks tetap pekat, terpotong oleh sel `overflow: hidden`. */
+@keyframes roll-in {
+  from { transform: translateY(calc(100% + 0.4em)); }
+  to { transform: none; }
+}
+@keyframes roll-out {
+  from { transform: none; }
+  to { transform: translateY(calc(-100% - 0.4em)); }
+}
+.roll-in,
+.roll-out {
+  animation: roll-in 0.42s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+.roll-out {
+  animation-name: roll-out;
+}
+.drop-once {
+  left: 50%;
+  margin-left: -5px;
+  animation: flow-y 0.7s cubic-bezier(0.5, 0, 0.5, 1) both;
+}
+
+/* Garis progres autoplay carousel (Spotlight). Durasi diatur lewat --progress-ms. */
+@keyframes progress-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.progress-fill {
+  transform-origin: left;
+  animation: progress-fill var(--progress-ms, 4000ms) linear forwards;
+}
+.progress-fill[data-paused="true"] {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .roll-out {
+    display: none;
+  }
+  .animate-marquee,
+  .animate-rise,
+  .animate-swap,
+  .cycler-in,
+  .flap-cell.flipping,
+  .pulse-ring,
+  .blob,
+  .flow-dot,
+  .flow-drop,
+  .roll-in,
+  .drop-once,
+  .glow-capsule {
+    animation: none !important;
+  }
+  .reveal {
+    opacity: 1;
+    transform: none;
+    filter: none;
+    transition: none;
+  }
+}
+
+/* Slider premi. */
+input[type="range"].premium {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--color-ink) 0%, var(--color-ink) var(--fill, 50%), rgba(11, 11, 14, 0.08) var(--fill, 50%));
+  outline: none;
+}
+input[type="range"].premium::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid rgba(11, 11, 14, 0.08);
+  box-shadow:
+    0 2px 6px rgba(11, 11, 14, 0.12),
+    0 10px 24px -6px rgba(11, 11, 14, 0.25);
+  cursor: grab;
+  transition: transform 0.15s;
+}
+input[type="range"].premium:active::-webkit-slider-thumb {
+  transform: scale(1.12);
+  cursor: grabbing;
+}
+input[type="range"].premium::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid rgba(11, 11, 14, 0.08);
+  box-shadow: 0 6px 18px rgba(11, 11, 14, 0.2);
+  cursor: grab;
+}
+
+/* Tombol wallet adapter disamakan dengan gaya aplikasi. */
+.wallet-adapter-button-trigger {
+  background: var(--color-ink) !important;
+  color: #fff !important;
+  height: 38px !important;
+  border-radius: 999px !important;
+  font-size: 0.8125rem !important;
+  font-family: inherit !important;
+  font-weight: 500 !important;
+  padding: 0 16px !important;
+  box-shadow: 0 4px 18px rgba(11, 11, 14, 0.14);
+  transition: background 0.2s !important;
+}
+.wallet-adapter-button-trigger:hover {
+  background: #2f2a35 !important;
+}
+.wallet-adapter-button-trigger .wallet-adapter-button-start-icon {
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+}
+
+/* Navbar disembunyikan selama film hero di homepage masih menempel di layar (ScrollFilm memasang atributnya). */
+.site-header {
+  transition:
+    opacity 0.4s var(--ease-out-soft),
+    transform 0.4s var(--ease-out-soft);
+}
+html[data-hero-film] .site-header {
+  opacity: 0;
+  transform: translateY(-110%);
+  pointer-events: none;
+}

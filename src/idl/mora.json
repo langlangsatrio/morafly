@@ -1,0 +1,2167 @@
+{
+  "address": "AniwQTYNkp4Y3QmWattzLTX4KhwG3HHgS6dePv8L8utn",
+  "metadata": {
+    "name": "mora",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Flight delay protection: one 60-minute threshold, full payout, USDC pool"
+  },
+  "instructions": [
+    {
+      "name": "buy_listing",
+      "docs": [
+        "`expected_price`: harga yang dilihat pembeli. Kalau penjual mengubahnya sebelum transaksi masuk, gagal."
+      ],
+      "discriminator": [
+        115,
+        149,
+        42,
+        108,
+        44,
+        49,
+        140,
+        153
+      ],
+      "accounts": [
+        {
+          "name": "buyer",
+          "signer": true
+        },
+        {
+          "name": "seller",
+          "writable": true,
+          "relations": [
+            "listing"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "flight",
+            "policy"
+          ]
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "flight"
+        },
+        {
+          "name": "policy",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  108,
+                  105,
+                  99,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "policy.ticket_hash",
+                "account": "Policy"
+              }
+            ]
+          },
+          "relations": [
+            "listing"
+          ]
+        },
+        {
+          "name": "listing",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  105,
+                  115,
+                  116,
+                  105,
+                  110,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "policy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "buyer_usdc",
+          "writable": true
+        },
+        {
+          "name": "seller_usdc",
+          "writable": true
+        },
+        {
+          "name": "treasury",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "expected_price",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "cancel_listing",
+      "docs": [
+        "Penjual boleh membatalkan kapan saja. Siapa pun boleh membersihkan listing yang sudah basi",
+        "(polis selesai, sudah pindah tangan, kedaluwarsa, atau perdagangan tutup); sewanya tetap kembali ke penjual."
+      ],
+      "discriminator": [
+        41,
+        183,
+        50,
+        232,
+        230,
+        233,
+        157,
+        70
+      ],
+      "accounts": [
+        {
+          "name": "caller",
+          "signer": true
+        },
+        {
+          "name": "seller",
+          "writable": true,
+          "relations": [
+            "listing"
+          ]
+        },
+        {
+          "name": "flight"
+        },
+        {
+          "name": "policy",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  108,
+                  105,
+                  99,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "policy.pool",
+                "account": "Policy"
+              },
+              {
+                "kind": "account",
+                "path": "policy.ticket_hash",
+                "account": "Policy"
+              }
+            ]
+          },
+          "relations": [
+            "listing"
+          ]
+        },
+        {
+          "name": "listing",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  105,
+                  115,
+                  116,
+                  105,
+                  110,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "policy"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "create_policy",
+      "discriminator": [
+        27,
+        81,
+        33,
+        27,
+        196,
+        103,
+        246,
+        53
+      ],
+      "accounts": [
+        {
+          "name": "buyer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "flight",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  108,
+                  105,
+                  103,
+                  104,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "arg",
+                "path": "args.flight_key_hash"
+              }
+            ]
+          }
+        },
+        {
+          "name": "policy",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  108,
+                  105,
+                  99,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "arg",
+                "path": "args.ticket_hash"
+              }
+            ]
+          }
+        },
+        {
+          "name": "buyer_usdc",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "writable": true
+        },
+        {
+          "name": "treasury",
+          "writable": true
+        },
+        {
+          "name": "instructions_sysvar",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "CreatePolicyArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "deposit_lp",
+      "discriminator": [
+        83,
+        107,
+        16,
+        26,
+        26,
+        20,
+        130,
+        56
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "lp_position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  112
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "owner_usdc",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "initialize_pool",
+      "discriminator": [
+        95,
+        180,
+        10,
+        172,
+        84,
+        174,
+        232,
+        40
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "usdc_mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "treasury"
+        },
+        {
+          "name": "program_data",
+          "docs": [
+            "ProgramData program ini. Hanya upgrade authority yang boleh membuat pool, supaya alamat",
+            "pool kanonik untuk sebuah mint (mis. USDC mainnet) tidak bisa diserobot orang lain."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  145,
+                  111,
+                  188,
+                  250,
+                  205,
+                  56,
+                  168,
+                  229,
+                  0,
+                  252,
+                  190,
+                  241,
+                  39,
+                  212,
+                  47,
+                  52,
+                  14,
+                  192,
+                  142,
+                  132,
+                  195,
+                  115,
+                  41,
+                  198,
+                  192,
+                  38,
+                  17,
+                  44,
+                  164,
+                  148,
+                  104,
+                  243
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                2,
+                168,
+                246,
+                145,
+                78,
+                136,
+                161,
+                176,
+                226,
+                16,
+                21,
+                62,
+                247,
+                99,
+                174,
+                43,
+                0,
+                194,
+                185,
+                61,
+                22,
+                193,
+                36,
+                210,
+                192,
+                83,
+                122,
+                16,
+                4,
+                128,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "InitPoolParams"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "list_policy",
+      "discriminator": [
+        179,
+        91,
+        246,
+        6,
+        96,
+        161,
+        118,
+        146
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "policy"
+          ]
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "flight",
+            "policy"
+          ]
+        },
+        {
+          "name": "flight"
+        },
+        {
+          "name": "policy",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  108,
+                  105,
+                  99,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "policy.ticket_hash",
+                "account": "Policy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "listing",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  105,
+                  115,
+                  116,
+                  105,
+                  110,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "policy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "price",
+          "type": "u64"
+        },
+        {
+          "name": "expires_at",
+          "type": "i64"
+        }
+      ]
+    },
+    {
+      "name": "request_withdraw",
+      "discriminator": [
+        137,
+        95,
+        187,
+        96,
+        250,
+        138,
+        31,
+        182
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "lp_position"
+          ]
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "lp_position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  112
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "shares",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "settle_policy",
+      "discriminator": [
+        180,
+        234,
+        21,
+        174,
+        50,
+        214,
+        91,
+        113
+      ],
+      "accounts": [
+        {
+          "name": "cranker",
+          "docs": [
+            "Siapa pun boleh memanggil; uang selalu ke pemilik polis."
+          ],
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "flight",
+            "policy"
+          ]
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "flight",
+          "writable": true
+        },
+        {
+          "name": "policy",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  108,
+                  105,
+                  99,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "policy.ticket_hash",
+                "account": "Policy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "owner_usdc",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "update_config",
+      "discriminator": [
+        29,
+        158,
+        252,
+        191,
+        10,
+        83,
+        219,
+        99
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "p",
+          "type": {
+            "defined": {
+              "name": "UpdateConfigParams"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "update_flight",
+      "docs": [
+        "`cancelled_at`: waktu pembatalan diumumkan kalau diketahui (mis. hasil cek manual), 0 = sekarang.",
+        "Pembatalan hanya dibayar kalau diumumkan setelah polis dibeli, jadi waktu ini menentukan."
+      ],
+      "discriminator": [
+        217,
+        253,
+        210,
+        106,
+        30,
+        26,
+        160,
+        211
+      ],
+      "accounts": [
+        {
+          "name": "keeper",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          },
+          "relations": [
+            "flight"
+          ]
+        },
+        {
+          "name": "flight",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  108,
+                  105,
+                  103,
+                  104,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "flight.flight_key_hash",
+                "account": "Flight"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "delay_minutes",
+          "type": "u32"
+        },
+        {
+          "name": "status",
+          "type": "u8"
+        },
+        {
+          "name": "cancelled_at",
+          "type": "i64"
+        }
+      ]
+    },
+    {
+      "name": "withdraw_lp",
+      "discriminator": [
+        225,
+        221,
+        45,
+        211,
+        49,
+        60,
+        51,
+        163
+      ],
+      "accounts": [
+        {
+          "name": "caller",
+          "docs": [
+            "Keeper (jalur normal) atau pemilik posisi (cadangan, setelah satu masa tunggu tambahan)."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "owner",
+          "relations": [
+            "lp_position"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.usdc_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "lp_position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  112
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "owner_usdc",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Flight",
+      "discriminator": [
+        111,
+        194,
+        253,
+        178,
+        112,
+        233,
+        132,
+        253
+      ]
+    },
+    {
+      "name": "Listing",
+      "discriminator": [
+        218,
+        32,
+        50,
+        73,
+        43,
+        134,
+        26,
+        58
+      ]
+    },
+    {
+      "name": "LpPosition",
+      "discriminator": [
+        105,
+        241,
+        37,
+        200,
+        224,
+        2,
+        252,
+        90
+      ]
+    },
+    {
+      "name": "Policy",
+      "discriminator": [
+        222,
+        135,
+        7,
+        163,
+        235,
+        177,
+        33,
+        68
+      ]
+    },
+    {
+      "name": "Pool",
+      "discriminator": [
+        241,
+        154,
+        109,
+        4,
+        17,
+        177,
+        109,
+        188
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "FlightUpdated",
+      "discriminator": [
+        12,
+        86,
+        243,
+        190,
+        144,
+        144,
+        130,
+        67
+      ]
+    },
+    {
+      "name": "ListingCancelled",
+      "discriminator": [
+        11,
+        46,
+        163,
+        10,
+        103,
+        80,
+        139,
+        194
+      ]
+    },
+    {
+      "name": "PolicyClosed",
+      "discriminator": [
+        19,
+        126,
+        82,
+        173,
+        79,
+        86,
+        50,
+        51
+      ]
+    },
+    {
+      "name": "PolicyCreated",
+      "discriminator": [
+        59,
+        189,
+        65,
+        121,
+        86,
+        157,
+        108,
+        10
+      ]
+    },
+    {
+      "name": "PolicyListed",
+      "discriminator": [
+        88,
+        249,
+        133,
+        62,
+        149,
+        79,
+        191,
+        20
+      ]
+    },
+    {
+      "name": "PolicyPaid",
+      "discriminator": [
+        63,
+        140,
+        90,
+        32,
+        177,
+        178,
+        206,
+        198
+      ]
+    },
+    {
+      "name": "PolicyRefunded",
+      "discriminator": [
+        29,
+        77,
+        125,
+        182,
+        51,
+        176,
+        222,
+        103
+      ]
+    },
+    {
+      "name": "PolicyTransferred",
+      "discriminator": [
+        61,
+        243,
+        222,
+        136,
+        205,
+        164,
+        90,
+        18
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "Paused",
+      "msg": "Pool is paused"
+    },
+    {
+      "code": 6001,
+      "name": "NotAuthority",
+      "msg": "Only the pool authority can do this"
+    },
+    {
+      "code": 6002,
+      "name": "NotKeeper",
+      "msg": "Only the keeper can update flights"
+    },
+    {
+      "code": 6003,
+      "name": "BadQuoteSignature",
+      "msg": "Missing or invalid Ed25519 quote signature instruction"
+    },
+    {
+      "code": 6004,
+      "name": "QuoteMismatch",
+      "msg": "Quote does not match the instruction arguments"
+    },
+    {
+      "code": 6005,
+      "name": "QuoteExpired",
+      "msg": "Quote expired, request a new one"
+    },
+    {
+      "code": 6006,
+      "name": "MultiplierOutOfRange",
+      "msg": "Multiplier out of range"
+    },
+    {
+      "code": 6007,
+      "name": "PremiumTooSmall",
+      "msg": "Minimum premium is 1 USDC"
+    },
+    {
+      "code": 6008,
+      "name": "PayoutMismatch",
+      "msg": "Payout does not match premium x multiplier"
+    },
+    {
+      "code": 6009,
+      "name": "PayoutOverCap",
+      "msg": "Payout exceeds the per-policy cap"
+    },
+    {
+      "code": 6010,
+      "name": "DemoDisabled",
+      "msg": "Demo mode is off"
+    },
+    {
+      "code": 6011,
+      "name": "TooLateToBuy",
+      "msg": "Cover must be bought at least 24 hours before departure"
+    },
+    {
+      "code": 6012,
+      "name": "InsufficientFreeCapital",
+      "msg": "The pool does not have enough free capital for this payout"
+    },
+    {
+      "code": 6013,
+      "name": "PolicyOverPoolShare",
+      "msg": "Payout exceeds 5% of free pool capital"
+    },
+    {
+      "code": 6014,
+      "name": "FlightCapacityFull",
+      "msg": "Cover capacity for this flight is full"
+    },
+    {
+      "code": 6015,
+      "name": "ScheduleMismatch",
+      "msg": "Quote schedule does not match the flight record"
+    },
+    {
+      "code": 6016,
+      "name": "FlightNotOpen",
+      "msg": "This flight is already delayed, cancelled, or departed"
+    },
+    {
+      "code": 6017,
+      "name": "FlightFinal",
+      "msg": "Flight is already final"
+    },
+    {
+      "code": 6018,
+      "name": "InvalidStatus",
+      "msg": "Invalid flight status"
+    },
+    {
+      "code": 6019,
+      "name": "PolicyNotActive",
+      "msg": "Policy is not active"
+    },
+    {
+      "code": 6020,
+      "name": "NothingToSettle",
+      "msg": "Nothing to settle yet"
+    },
+    {
+      "code": 6021,
+      "name": "DepositTooSmall",
+      "msg": "Minimum deposit is 1 USDC"
+    },
+    {
+      "code": 6022,
+      "name": "InvalidShares",
+      "msg": "Invalid share amount"
+    },
+    {
+      "code": 6023,
+      "name": "NoWithdrawal",
+      "msg": "No withdrawal request"
+    },
+    {
+      "code": 6024,
+      "name": "CooldownActive",
+      "msg": "Cooldown has not ended"
+    },
+    {
+      "code": 6025,
+      "name": "Overflow",
+      "msg": "Math overflow"
+    },
+    {
+      "code": 6026,
+      "name": "InvalidConfig",
+      "msg": "Invalid configuration value"
+    },
+    {
+      "code": 6027,
+      "name": "WrongPool",
+      "msg": "Account belongs to a different pool"
+    },
+    {
+      "code": 6028,
+      "name": "WithdrawByKeeper",
+      "msg": "Withdrawals are paid out by the keeper; you can withdraw yourself after one more cooldown"
+    },
+    {
+      "code": 6029,
+      "name": "NotLpOwner",
+      "msg": "Only the position owner or the keeper can withdraw"
+    },
+    {
+      "code": 6030,
+      "name": "NotPolicyOwner",
+      "msg": "Only the cover owner can list it"
+    },
+    {
+      "code": 6031,
+      "name": "InvalidPrice",
+      "msg": "Price must be above zero and below the payout"
+    },
+    {
+      "code": 6032,
+      "name": "InvalidListingExpiry",
+      "msg": "Listing must expire in the future and no later than 24 hours before departure"
+    },
+    {
+      "code": 6033,
+      "name": "TradingClosed",
+      "msg": "Trading is closed for this cover (flight delayed, final, or within 24 hours of departure)"
+    },
+    {
+      "code": 6034,
+      "name": "ListingExpired",
+      "msg": "This listing has expired"
+    },
+    {
+      "code": 6035,
+      "name": "PriceChanged",
+      "msg": "The listing price changed; refresh and try again"
+    },
+    {
+      "code": 6036,
+      "name": "SellerNotOwner",
+      "msg": "The seller no longer owns this cover"
+    },
+    {
+      "code": 6037,
+      "name": "CannotBuyOwn",
+      "msg": "You cannot buy your own listing"
+    },
+    {
+      "code": 6038,
+      "name": "NotSeller",
+      "msg": "Only the seller can cancel an active listing"
+    }
+  ],
+  "types": [
+    {
+      "name": "CreatePolicyArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "flight_key_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "ticket_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "scheduled_dep",
+            "type": "i64"
+          },
+          {
+            "name": "multiplier_bps",
+            "type": "u32"
+          },
+          {
+            "name": "premium",
+            "type": "u64"
+          },
+          {
+            "name": "payout",
+            "type": "u64"
+          },
+          {
+            "name": "payout_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "is_demo",
+            "type": "bool"
+          },
+          {
+            "name": "expires_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Flight",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "flight_key_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "scheduled_dep",
+            "type": "i64"
+          },
+          {
+            "name": "delay_minutes",
+            "type": "u32"
+          },
+          {
+            "name": "status",
+            "type": "u8"
+          },
+          {
+            "name": "triggered",
+            "type": "bool"
+          },
+          {
+            "name": "cancelled_at",
+            "type": "i64"
+          },
+          {
+            "name": "is_final",
+            "type": "bool"
+          },
+          {
+            "name": "total_locked",
+            "type": "u64"
+          },
+          {
+            "name": "is_demo",
+            "type": "bool"
+          },
+          {
+            "name": "last_update",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "pool",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "FlightUpdated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "flight",
+            "type": "pubkey"
+          },
+          {
+            "name": "delay_minutes",
+            "type": "u32"
+          },
+          {
+            "name": "status",
+            "type": "u8"
+          },
+          {
+            "name": "triggered",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "InitPoolParams",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "quote_signer",
+            "type": "pubkey"
+          },
+          {
+            "name": "keeper",
+            "type": "pubkey"
+          },
+          {
+            "name": "fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "max_payout_per_policy",
+            "type": "u64"
+          },
+          {
+            "name": "max_policy_bps_of_free",
+            "type": "u16"
+          },
+          {
+            "name": "max_flight_bps_of_pool",
+            "type": "u16"
+          },
+          {
+            "name": "min_multiplier_bps",
+            "type": "u32"
+          },
+          {
+            "name": "max_multiplier_bps",
+            "type": "u32"
+          },
+          {
+            "name": "withdraw_cooldown",
+            "type": "i64"
+          },
+          {
+            "name": "demo_enabled",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Listing",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "policy",
+            "type": "pubkey"
+          },
+          {
+            "name": "seller",
+            "type": "pubkey"
+          },
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "price",
+            "type": "u64"
+          },
+          {
+            "name": "expires_at",
+            "type": "i64"
+          },
+          {
+            "name": "created_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ListingCancelled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "policy",
+            "type": "pubkey"
+          },
+          {
+            "name": "seller",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LpPosition",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "shares",
+            "type": "u64"
+          },
+          {
+            "name": "pending_shares",
+            "type": "u64"
+          },
+          {
+            "name": "unlock_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Policy",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "flight",
+            "type": "pubkey"
+          },
+          {
+            "name": "ticket_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "premium",
+            "type": "u64"
+          },
+          {
+            "name": "payout",
+            "type": "u64"
+          },
+          {
+            "name": "payout_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "created_at",
+            "type": "i64"
+          },
+          {
+            "name": "status",
+            "type": "u8"
+          },
+          {
+            "name": "settled_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "net_premium",
+            "type": "u64"
+          },
+          {
+            "name": "pool",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PolicyClosed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "policy",
+            "type": "pubkey"
+          },
+          {
+            "name": "expired",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PolicyCreated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "policy",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "flight",
+            "type": "pubkey"
+          },
+          {
+            "name": "premium",
+            "type": "u64"
+          },
+          {
+            "name": "payout",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PolicyListed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "policy",
+            "type": "pubkey"
+          },
+          {
+            "name": "seller",
+            "type": "pubkey"
+          },
+          {
+            "name": "price",
+            "type": "u64"
+          },
+          {
+            "name": "expires_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PolicyPaid",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "policy",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PolicyRefunded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "policy",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "expired",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PolicyTransferred",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "policy",
+            "type": "pubkey"
+          },
+          {
+            "name": "from",
+            "type": "pubkey"
+          },
+          {
+            "name": "to",
+            "type": "pubkey"
+          },
+          {
+            "name": "price",
+            "type": "u64"
+          },
+          {
+            "name": "fee",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Pool",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "treasury",
+            "type": "pubkey"
+          },
+          {
+            "name": "quote_signer",
+            "type": "pubkey"
+          },
+          {
+            "name": "keeper",
+            "type": "pubkey"
+          },
+          {
+            "name": "total_assets",
+            "type": "u64"
+          },
+          {
+            "name": "locked",
+            "type": "u64"
+          },
+          {
+            "name": "total_shares",
+            "type": "u64"
+          },
+          {
+            "name": "fees_total",
+            "type": "u64"
+          },
+          {
+            "name": "fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "max_payout_per_policy",
+            "type": "u64"
+          },
+          {
+            "name": "max_policy_bps_of_free",
+            "type": "u16"
+          },
+          {
+            "name": "max_flight_bps_of_pool",
+            "type": "u16"
+          },
+          {
+            "name": "min_multiplier_bps",
+            "type": "u32"
+          },
+          {
+            "name": "max_multiplier_bps",
+            "type": "u32"
+          },
+          {
+            "name": "withdraw_cooldown",
+            "type": "i64"
+          },
+          {
+            "name": "demo_enabled",
+            "type": "bool"
+          },
+          {
+            "name": "paused",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "vault_bump",
+            "type": "u8"
+          },
+          {
+            "name": "unearned",
+            "type": "u64"
+          },
+          {
+            "name": "premiums_total",
+            "type": "u64"
+          },
+          {
+            "name": "payouts_total",
+            "type": "u64"
+          },
+          {
+            "name": "created_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "UpdateConfigParams",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "new_authority",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "quote_signer",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "keeper",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "fee_bps",
+            "type": {
+              "option": "u16"
+            }
+          },
+          {
+            "name": "max_payout_per_policy",
+            "type": {
+              "option": "u64"
+            }
+          },
+          {
+            "name": "max_policy_bps_of_free",
+            "type": {
+              "option": "u16"
+            }
+          },
+          {
+            "name": "max_flight_bps_of_pool",
+            "type": {
+              "option": "u16"
+            }
+          },
+          {
+            "name": "min_multiplier_bps",
+            "type": {
+              "option": "u32"
+            }
+          },
+          {
+            "name": "max_multiplier_bps",
+            "type": {
+              "option": "u32"
+            }
+          },
+          {
+            "name": "withdraw_cooldown",
+            "type": {
+              "option": "i64"
+            }
+          },
+          {
+            "name": "demo_enabled",
+            "type": {
+              "option": "bool"
+            }
+          },
+          {
+            "name": "paused",
+            "type": {
+              "option": "bool"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

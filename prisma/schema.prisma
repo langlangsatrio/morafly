@@ -1,0 +1,214 @@
+// Database off-chain: quote, hash tiket, cache penerbangan, log pencairan.
+// Tabel Sim* meniru isi akun on-chain selama LEDGER_MODE=sim (program Anchor belum deploy).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Statistik delay per rute, dipakai untuk menghitung pengali.
+model RouteStat {
+  route       String   @id // "CGK-DPS"
+  pTriggerBps Int // peluang delay >= 60 menit atau batal, dalam basis poin
+  sampleSize  Int      @default(0)
+  source      String   @default("manual")
+  updatedAt   DateTime @updatedAt
+}
+
+// Tiket yang sudah lolos DKIM. Email tidak disimpan, hanya hash dan data minimum.
+model Ticket {
+  ticketHash String   @id
+  flightKey  String
+  issuer     String
+  createdAt  DateTime @default(now())
+}
+
+model Quote {
+  id            String   @id @default(cuid())
+  wallet        String
+  flightKey     String
+  ticketHash    String
+  scheduledDep  DateTime
+  multiplierBps Int
+  premium       BigInt // mikro-USDC
+  payout        BigInt // mikro-USDC
+  payToken      String // mint token yang dipakai bayar
+  payTokenAmt   String // jumlah token (desimal, string)
+  payoutMint    String
+  isDemo        Boolean  @default(false)
+  message       String // base64, data yang ditandatangani
+  signature     String // base64, Ed25519
+  expiresAt     DateTime
+  usedAt        DateTime?
+  createdAt     DateTime @default(now())
+
+  @@index([wallet])
+}
+
+// Cache data penerbangan dari API (rute, jadwal, status terakhir). Status resmi tetap di akun Flight.
+// Dipakai ulang oleh cari → verifikasi tiket → quote supaya satu pembelian = satu panggilan API.
+model FlightCache {
+  flightKey    String   @id
+  flightNumber String
+  date         String
+  origin       String
+  destination  String
+  scheduledDep DateTime
+  status       String   @default("scheduled")
+  delayMinutes Int      @default(0)
+  source       String   @default("")
+  isDemo       Boolean  @default(false)
+  mirrorOf     String? // penerbangan demo yang meniru penerbangan asli: nomor aslinya (mis. GA402)
+  fetchedAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// Hitungan panggilan API eksternal per hari, untuk batas kuota (lihat src/lib/quota.ts).
+model ApiUsage {
+  provider String
+  day      String // YYYY-MM-DD UTC
+  count    Int    @default(0)
+
+  @@id([provider, day])
+}
+
+// Cache respons API eksternal yang dipakai bersama semua instance server (misalnya daftar token CoinGecko).
+model ApiCache {
+  key       String   @id
+  value     Json
+  fetchedAt DateTime @default(now())
+}
+
+// Penerbangan uji untuk mode demo. Sumber data "demo" membaca tabel ini.
+model TestFlight {
+  flightKey     String   @id
+  weather       String? // cuaca demo di bandara asal: clear | moderate | bad | severe (kosong = ramalan sungguhan)
+  // Data asli, hasil simulasi: nomor penerbangan asli yang ditiru (rute + jadwal dari API, sekali, dari cache).
+  // Nomor internal tetap ZZ, jadi keeper tidak memanggil API dan kunci tidak bentrok dengan penerbangan asli.
+  mirrorOf      String?
+  flightNumber  String
+  date          String // YYYY-MM-DD (UTC)
+  origin        String
+  destination   String
+  scheduledDep  DateTime
+  delayMinutes  Int      @default(0)
+  status        String   @default("scheduled") // scheduled | delayed | departed | cancelled
+  cancelledAt   DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// Pengamatan terakhir dari tiap sumber, untuk aturan "dua cek berturut-turut".
+model FlightObservation {
+  id           String   @id @default(cuid())
+  flightKey    String
+  source       String
+  delayMinutes Int
+  status       String
+  createdAt    DateTime @default(now())
+
+  @@index([flightKey, source, createdAt])
+}
+
+// Kalau dua sumber berbeda jauh: tandai untuk dicek manual, jangan cairkan.
+model FlightReview {
+  id        String   @id @default(cuid())
+  flightKey String
+  note      String
+  resolved  Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model PayoutLog {
+  id        String   @id @default(cuid())
+  policyId  String
+  flightKey String
+  kind      String // paid | closed | expired
+  amount    BigInt // nilai santunan dalam mikro-USDC
+  // Pencairan dalam token pilihan: jumlah token dihitung dari harga saat cair.
+  payoutSymbol String  @default("USDC")
+  tokenAmount  String?
+  priceUsd     Float?
+  tx        String
+  createdAt DateTime @default(now())
+
+  @@index([policyId])
+}
+
+// ---------- Ledger simulasi (meniru akun Pool, LpPosition, Flight, Policy) ----------
+
+model SimPool {
+  id          Int    @id @default(1)
+  totalAssets BigInt @default(0)
+  locked      BigInt @default(0)
+  totalShares BigInt @default(0)
+  feesTotal   BigInt @default(0)
+  // Cadangan premi belum diperoleh (premi bersih polis aktif), seperti Pool.unearned di program.
+  unearned      BigInt   @default(0)
+  premiumsTotal BigInt   @default(0)
+  payoutsTotal  BigInt   @default(0)
+  createdAt     DateTime @default(now())
+}
+
+model SimLp {
+  owner          String    @id
+  shares         BigInt    @default(0)
+  pendingShares  BigInt    @default(0)
+  unlockAt       DateTime?
+}
+
+model SimFlight {
+  flightKey    String    @id
+  scheduledDep DateTime
+  delayMinutes Int       @default(0)
+  status       String    @default("scheduled")
+  triggered    Boolean   @default(false)
+  cancelledAt  DateTime?
+  isFinal      Boolean   @default(false)
+  totalLocked  BigInt    @default(0)
+  isDemo       Boolean   @default(false)
+  lastUpdate   DateTime  @default(now())
+}
+
+model SimPolicy {
+  id         String    @id // ticket_hash hex
+  owner      String
+  flightKey  String
+  premium    BigInt
+  payout     BigInt
+  payoutMint String
+  netPremium BigInt    @default(0)
+  status     String    @default("active") // active | paid | closed
+  createdAt  DateTime  @default(now())
+  settledAt  DateTime?
+
+  @@index([owner])
+  @@index([flightKey, status])
+}
+
+model SimTx {
+  id        String   @id @default(cuid())
+  kind      String
+  wallet    String
+  amount    BigInt
+  ref       String?
+  createdAt DateTime @default(now())
+}
+
+// Riwayat pasar sekunder, dari event program (PolicyListed / PolicyTransferred) pada transaksi yang
+// di-relay server, plus listing yang terlihat di chain. Dipakai untuk grafik harga per penerbangan.
+model MarketEvent {
+  id        String   @id // listed:<policyId>:<createdAt detik> | sold:<signature>
+  kind      String // listed | sold
+  policyId  String
+  flightKey String
+  price     BigInt // mikro-USDC
+  payout    BigInt // mikro-USDC, santunan polis saat itu
+  at        DateTime
+
+  @@index([flightKey, at])
+}

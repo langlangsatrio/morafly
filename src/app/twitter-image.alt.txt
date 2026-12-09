@@ -1,0 +1,1 @@
+mora.fly: onchain flight delay protection on Solana. A delayed flight pays out automatically in the token you picked.

@@ -1,0 +1,29 @@
+[toolchain]
+anchor_version = "0.32.1"
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.localnet]
+mora = "AniwQTYNkp4Y3QmWattzLTX4KhwG3HHgS6dePv8L8utn"
+
+[programs.devnet]
+mora = "AniwQTYNkp4Y3QmWattzLTX4KhwG3HHgS6dePv8L8utn"
+
+[provider]
+cluster = "localnet"
+wallet = "keys/test-wallet.json"
+
+[scripts]
+test = "../node_modules/.bin/tsx --test tests/mora.test.ts"
+
+[test]
+startup_wait = 10000
+
+# Program dimuat sebagai upgradeable dengan wallet tes sebagai upgrade authority,
+# karena initialize_pool hanya boleh dipanggil upgrade authority.
+[[test.genesis]]
+address = "AniwQTYNkp4Y3QmWattzLTX4KhwG3HHgS6dePv8L8utn"
+program = "target/deploy/mora.so"
+upgradeable = true
