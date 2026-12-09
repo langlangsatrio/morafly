@@ -4,17 +4,22 @@
 // Penerbangan uji (kode ZZ): TIDAK memanggil AirLabs/AviationStack.
 //   npm run demo:resale:devnet   (server: npm run start:devnet)
 //   LIST_ONLY=1 PRICE=4 npm run demo:resale:devnet   → hanya A beli + pasang harga (mengisi halaman Market)
+//   PAY=JUP PAYOUT=BONK npm run demo:resale:devnet   → A bayar dengan token tiruan, santunan ke B dalam token tiruan
+//   (server SWAP_MODE=desk)
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Connection, Keypair, PublicKey, VersionedTransaction } from "@solana/web3.js";
 import { getAccount, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import bs58 from "bs58";
 import nacl from "tweetnacl";
+import { testTokenFor } from "../src/lib/testTokens";
 
 const BASE = process.env.BASE ?? "http://localhost:3300";
 const RPC = process.env.CHAIN_RPC_URL ?? "https://api.devnet.solana.com";
 const ADMIN = process.env.ADMIN_TOKEN ?? "";
 const PREMIUM = Number(process.env.PREMIUM ?? 10);
 const PRICE = Number(process.env.PRICE ?? 4);
+const PAY = (process.env.PAY ?? "USDC").toUpperCase();
+const PAYOUT = (process.env.PAYOUT ?? "USDC").toUpperCase();
 const ex = (sig: string) => `https://explorer.solana.com/tx/${sig}?cluster=devnet`;
 
 async function call(path: string, init: { json?: unknown; body?: BodyInit; admin?: boolean; allowError?: boolean } = {}) {
@@ -58,6 +63,24 @@ async function main() {
     }
   };
   const fmt = (micro: number) => (micro / 1e6).toFixed(2);
+  // Token bayar / cair: mint mainnet dari daftar CoinGecko, token tiruannya dari src/lib/testTokens.devnet.json.
+  const { tokens } = await call("/api/tokens");
+  const pick = (sym: string) => {
+    if (sym === "USDC") return { real: cfg.usdcMint as string, label: "tUSDC", mint, decimals: 6 };
+    const real = tokens.find((t: any) => t.symbol === sym)?.mint;
+    const tt = real && testTokenFor(real);
+    if (!tt) throw new Error(`Tidak ada token tiruan untuk ${sym}`);
+    return { real: real as string, label: `t${sym}`, mint: new PublicKey(tt.mint), decimals: tt.decimals };
+  };
+  const pay = pick(PAY);
+  const payout = pick(PAYOUT);
+  const tok = async (k: Keypair, m: PublicKey) => {
+    try {
+      return (await getAccount(conn, getAssociatedTokenAddressSync(m, k.publicKey))).amount;
+    } catch {
+      return BigInt(0);
+    }
+  };
   const A = Keypair.generate();
   const B = Keypair.generate();
   const a = A.publicKey.toBase58();
@@ -80,11 +103,13 @@ async function main() {
   const ticket = await call("/api/tickets/verify", { body: fd });
   await call(`/api/flights/search?flight=${flight.flightNumber}&date=${flight.date}`);
   const quote = await call("/api/quote", {
-    json: { flightKey: flight.flightKey, ticketHash: ticket.ticketHash, premium: PREMIUM, payToken: cfg.usdcMint, payoutMint: cfg.usdcMint, wallet: a },
+    json: { flightKey: flight.flightKey, ticketHash: ticket.ticketHash, premium: PREMIUM, payToken: pay.real, payoutMint: payout.real, wallet: a },
   });
   const built = await call("/api/tx/buy", { json: { quoteId: quote.id, wallet: a } });
   const policyId = built.policyId as string;
-  console.log(`2. A beli cover ${flight.flightNumber}: premi ${PREMIUM} → santunan ${fmt(quote.payout)} tUSDC\n   ${ex(await signAndSend(A, built.tx))}`);
+  console.log(
+    `2. A beli cover ${flight.flightNumber}: premi ${PREMIUM} USDC = ${quote.payTokenAmt} ${quote.payTokenSymbol} → santunan ${fmt(quote.payout)} USDC dalam ${payout.label}\n   ${ex(await signAndSend(A, built.tx))}`,
+  );
 
   let detail = await call(`/api/policies/${policyId}`);
   check("halaman polis: perdagangan terbuka, belum ada listing", detail.market?.tradingOpen === true && detail.market?.listing === null, detail.market);
@@ -133,12 +158,47 @@ async function main() {
 
   const bBeforePayout = await usdc(B);
   const aBeforePayout = await usdc(A);
+  const bTokBefore = await tok(B, payout.mint);
+  const aTokBefore = await tok(A, payout.mint);
   const sim = await call("/api/demo/simulate", { json: { policyId, scenario: "delay65", key } });
   console.log(`6. B simulasikan delay 65 menit → keeper:`);
   for (const l of sim.log ?? []) console.log(`   - ${l.action}: ${l.detail ?? ""}`);
   check("polis cair", sim.detail?.policy.status === "paid", sim.detail?.policy.status);
-  check(`santunan ${fmt(quote.payout)} ke B`, (await usdc(B)) - bBeforePayout === quote.payout, (await usdc(B)) - bBeforePayout);
-  check("A tidak menerima apa-apa", (await usdc(A)) === aBeforePayout);
+  let delivered = quote.payout / 1e6; // jumlah token yang masuk ke B
+  if (PAYOUT === "USDC") {
+    check(`santunan ${fmt(quote.payout)} ke B`, (await usdc(B)) - bBeforePayout === quote.payout, (await usdc(B)) - bBeforePayout);
+    check("A tidak menerima apa-apa", (await usdc(A)) === aBeforePayout);
+  } else {
+    // Jumlah token yang diantar tercatat di riwayat polis (harga CoinGecko saat cair).
+    const paid = (await call(`/api/policies/${policyId}`)).history?.find((h: any) => h.kind === "paid");
+    const got = (await tok(B, payout.mint)) - bTokBefore;
+    delivered = Number(got) / 10 ** payout.decimals;
+    const expected = BigInt(Math.round(Number(paid?.tokenAmount ?? 0) * 10 ** payout.decimals));
+    console.log(`   B menerima ${Number(got) / 10 ** payout.decimals} ${payout.label} (harga $${paid?.priceUsd})`);
+    check(`santunan ke B dalam ${payout.label}, sesuai riwayat polis`, got > BigInt(0) && got === expected, { got: got.toString(), expected: expected.toString() });
+    check("B tidak menerima USDC", (await usdc(B)) === bBeforePayout);
+    check("A tidak menerima apa-apa", (await usdc(A)) === aBeforePayout && (await tok(A, payout.mint)) === aTokBefore);
+  }
+
+  // Halaman Activity: uang keluar-masuk tiap wallet tercatat sama dengan saldo yang benar-benar berubah.
+  console.log("7. Halaman Activity");
+  const actA = await call(`/api/activity?wallet=${a}`);
+  const actB = await call(`/api/activity?wallet=${b}`);
+  const of = (act: any, kind: string) => act.items.find((i: any) => i.kind === kind && i.policyId === policyId);
+  const amt = (row: any, symbol: string) => Number(row?.tokens.find((t: any) => t.symbol === symbol)?.amount ?? NaN);
+  const near = (x: number, y: number) => Math.abs(x - y) <= Math.abs(y) * 1e-9;
+  check("A: token uji dari faucet", actA.items.some((i: any) => i.kind === "test_tokens"));
+  const boughtA = of(actA, "cover_bought");
+  check(`A: beli cover −${PREMIUM} USDC, dibayar ${quote.payTokenAmt} ${quote.payTokenSymbol}`, boughtA?.usd === -PREMIUM * 1e6 && near(amt(boughtA, pay.label === "tUSDC" ? "USDC" : pay.label), -Number(quote.payTokenAmt)), boughtA);
+  check("A: pasang harga tercatat", of(actA, "listed")?.price === PRICE * 1e6);
+  const soldA = of(actA, "cover_sold");
+  check(`A: jual +${(PRICE * 0.99).toFixed(2)} USDC`, soldA?.usd === PRICE * 0.99 * 1e6 && near(amt(soldA, "USDC"), PRICE * 0.99), soldA);
+  const boughtB = of(actB, "cover_bought_resale");
+  check(`B: beli di pasar −${PRICE} USDC`, boughtB?.usd === -PRICE * 1e6 && near(amt(boughtB, "USDC"), -PRICE), boughtB);
+  const paidB = of(actB, "payout");
+  check(`B: santunan +${delivered} ${payout.label === "tUSDC" ? "USDC" : payout.label}`, paidB?.usd === quote.payout && near(amt(paidB, payout.label === "tUSDC" ? "USDC" : payout.label), delivered), paidB);
+  check("A: tidak ada santunan", !of(actA, "payout"));
+  check(`ringkasan B: belanja ${PRICE}, terima ${fmt(quote.payout)}`, actB.summary.spent === PRICE * 1e6 && actB.summary.received === quote.payout, actB.summary);
 
   console.log(`\nHalaman polis: ${BASE}/policy/${policyId}`);
   console.log(failures ? `\n${failures} cek GAGAL` : "\nSemua cek lolos");

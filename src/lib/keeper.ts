@@ -1,3 +1,4 @@
+import { recordActivitySafe } from "./activity";
 import { rules } from "./config";
 import { db } from "./db";
 import { parseFlightKey } from "./flightKey";
@@ -229,6 +230,7 @@ export async function settleAll(flightKey: string, log: TickLog) {
   for (const id of await L.activePolicyIds(flightKey)) {
     try {
       const r = await L.settlePolicy(id);
+      if (r.tx && r.outcome !== "noop") await recordActivitySafe(r.tx);
       if (r.outcome !== "noop") log.push({ flightKey, action: `settle_${r.outcome}`, detail: `${id.slice(0, 8)}… ${r.amount / 1e6} USDC` });
     } catch (e) {
       failed++;
@@ -256,6 +258,7 @@ async function processWithdrawals(log: TickLog, unresolved: boolean, activeKeys:
   for (const w of due) {
     try {
       const r = await L.keeperWithdraw(w.owner);
+      await recordActivitySafe(r.tx);
       log.push({ flightKey: "lp", action: "withdraw_lp", detail: `${w.owner.slice(0, 6)}… ${r.amount / 1e6} USDC (${r.tx})` });
     } catch (e) {
       log.push({ flightKey: "lp", action: "withdraw_failed", detail: `${w.owner.slice(0, 6)}… ${(e as Error).message}` });

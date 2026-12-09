@@ -37,6 +37,7 @@ const FOOTER = [
     links: [
       ["Get covered", "/buy"],
       ["My policies", "/policies"],
+      ["Activity", "/activity"],
       ["Liquidity pool", "/pool"],
     ],
   },

@@ -1,4 +1,4 @@
-import type { VersionedTransaction } from "@solana/web3.js";
+import type { VersionedTransaction, VersionedTransactionResponse } from "@solana/web3.js";
 import idlJson from "@/idl/mora.json";
 import { config } from "./config";
 import { db } from "./db";
@@ -35,9 +35,13 @@ async function save(id: string, kind: "listed" | "sold", policy: PolicyView, pri
   });
 }
 
-export async function recordMarketTx(signature: string) {
+// `prefetched`: transaksi yang sudah dibaca pemanggil (null = belum bisa dibaca), supaya tidak dibaca dua kali.
+export async function recordMarketTx(signature: string, prefetched?: VersionedTransactionResponse | null) {
   if (config.ledgerMode !== "chain") return;
-  const tx = await connection().getTransaction(signature, { maxSupportedTransactionVersion: 0, commitment: "confirmed" });
+  const tx =
+    prefetched !== undefined
+      ? prefetched
+      : await connection().getTransaction(signature, { maxSupportedTransactionVersion: 0, commitment: "confirmed" });
   if (!tx || tx.meta?.err) return;
   const at = new Date((tx.blockTime ?? Math.floor(Date.now() / 1000)) * 1000);
   for (const e of await marketEventsFromLogs(tx.meta?.logMessages ?? [])) {

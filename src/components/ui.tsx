@@ -49,6 +49,7 @@ export function Logo() {
 const NAV = [
   { href: "/buy", label: "Get covered" },
   { href: "/policies", label: "My policies" },
+  { href: "/activity", label: "Activity" },
   { href: "/market", label: "Market" },
   { href: "/pool", label: "Pool" },
 ];

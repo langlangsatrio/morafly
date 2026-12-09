@@ -143,6 +143,7 @@ With `DEMO_MODE=true` (the default):
 3. Pick a premium and connect a Solana wallet (set to devnet). Press **Get test tokens**: it sends 200 test USDC, about $50 each of tBONK, tWIF and tJUP, and a little SOL for fees. Choose the token you pay with and the token you want to be paid in, then pay.
 4. On the policy page use **Demo controls** (for example "Delay 65 min" or "Cancel flight"). They go through the same path as real data: keeper → `update_flight` → `settle_policy_in_token` (or `settle_policy` for USDC). The payout arrives in your wallet in the token you chose.
 5. Open **Market** to list the policy for resale, and **Pool** to add liquidity.
+6. Open **Activity** to see every amount that left or reached the wallet: premiums paid (in the token you paid with), resale sales and purchases, payouts in your token, refunds and pool deposits. Each row links to its transaction. `/activity?wallet=<address>` shows any address without connecting a wallet.
 
 Run the background keeper with `npm run keeper`, or press **Run keeper now** in `/admin` (uses `ADMIN_TOKEN` from `.env.local`).
 
@@ -160,7 +161,7 @@ npm run build && npm run start:devnet   # web app on :3300 against the devnet pr
 npm run keeper:devnet                   # keeper for devnet (separate process)
 ```
 
-`start:devnet` reads `.env.chain.devnet.local` (written by `npm run chain:setup:devnet`). In chain + demo mode, **Get test tokens** gives a wallet 200 test USDC, about $50 each of tBONK, tWIF and tJUP, and 0.02 SOL. The test tokens are created by `npm run tokens:setup:devnet` (addresses in `src/lib/testTokens.devnet.json`). `PAY=BONK PAYOUT=WIF npm run demo:devnet` runs the whole flow from the command line. The public devnet RPC often returns 429; set `SOLANA_RPC_URL` to a private devnet RPC for smoother demos.
+`start:devnet` reads `.env.chain.devnet.local` (written by `npm run chain:setup:devnet`). In chain + demo mode, **Get test tokens** gives a wallet 200 test USDC, about $50 each of tBONK, tWIF and tJUP, and 0.02 SOL. The test tokens are created by `npm run tokens:setup:devnet` (addresses in `src/lib/testTokens.devnet.json`). `PAY=BONK PAYOUT=WIF npm run demo:devnet` runs the whole flow from the command line. The Activity page is filled as transactions go through the server and the keeper; `npm run activity:backfill:devnet` fills it from older on-chain history. The public devnet RPC often returns 429; set `SOLANA_RPC_URL` to a private devnet RPC for smoother demos.
 
 ### Deploy on Vercel
 
@@ -183,7 +184,7 @@ Build note: recent Solana crates use Rust edition 2024, so `program/build.sh` us
 ## Project structure
 
 ```
-src/app/            pages (/ /buy /policy/[id] /policies /market /pool /admin) and API routes
+src/app/            pages (/ /buy /policy/[id] /policies /activity /market /pool /admin) and API routes
 src/components/     CoverWidget (buy flow), PolicyCard, market and pool UI, wallet provider
 src/lib/coingecko.ts  CoinGecko client: prices, eligibility filter, shared cache
 src/lib/desk.ts     devnet swap desk: pay and payout in test tokens at CoinGecko prices

@@ -8,6 +8,7 @@ import { invalidatePoolCache } from "@/lib/ledger/chain";
 import { invalidateMarketFeed } from "@/lib/marketFeed";
 import { recordMarketTx, touchesMarket } from "@/lib/marketHistory";
 import { consumeDeskApprovals, cosignWithDesk } from "@/lib/desk";
+import { fetchConfirmedTx, recordActivitySafe } from "@/lib/activity";
 
 const Body = z.object({ tx: z.string().max(4000) });
 const CONFIRM_TIMEOUT_MS = 60_000;
@@ -60,8 +61,11 @@ export const POST = handle(async (req: NextRequest) => {
     if (st?.confirmationStatus === "confirmed" || st?.confirmationStatus === "finalized") {
       await consumeDeskApprovals(deskApprovals).catch(() => {});
       invalidatePoolCache(); // isi kolam berubah: jangan tampilkan angka lama
-      // Listing / pembelian di pasar sekunder: catat untuk grafik harga. Gagal mencatat tidak menggagalkan transaksi.
-      if (touchesMarket(tx)) await recordMarketTx(sig).catch((e) => console.warn("market history:", (e as Error).message));
+      // Catat riwayat uang wallet (halaman Activity) dan, untuk listing / pembelian di pasar sekunder, grafik harga.
+      // Transaksinya dibaca sekali untuk keduanya. Gagal mencatat tidak menggagalkan transaksi.
+      const confirmed = await fetchConfirmedTx(sig).catch(() => null);
+      await recordActivitySafe(sig, { tx: confirmed });
+      if (touchesMarket(tx)) await recordMarketTx(sig, confirmed).catch((e) => console.warn("market history:", (e as Error).message));
       invalidateMarketFeed(); // pasang, batal, atau beli mengubah isi pasar
       return json({ signature: sig });
     }

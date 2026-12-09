@@ -15,5 +15,8 @@ export const testTokenFor = (realMint: string): TestToken | null => BY_REAL[real
 /** Mint mainnet token asli untuk mint tiruan `testMint`. */
 export const realMintFor = (testMint: string): string | null => BY_TEST.get(testMint)?.real ?? null;
 
+/** Token tiruan untuk mint tiruan `testMint`, atau null. */
+export const testTokenByMint = (testMint: string): TestToken | null => BY_TEST.get(testMint) ?? null;
+
 /** Simbol yang ditampilkan untuk token tiruan: "tBONK". */
 export const testSymbol = (symbol: string) => `t${symbol}`;

@@ -11,6 +11,7 @@ import { QuotaExceeded, spend } from "@/lib/quota";
 import { deskMode } from "@/lib/config";
 import { listTokens } from "@/lib/coingecko";
 import { testSymbol, testTokenFor } from "@/lib/testTokens";
+import { recordActivitySafe } from "@/lib/activity";
 
 const Body = z.object({ wallet: z.string() });
 const USDC_AMOUNT = 200;
@@ -87,6 +88,7 @@ export const POST = handle(async (req: NextRequest) => {
       }
     }
     const sig = await sendAndConfirmTransaction(conn, tx, [authority], { commitment: "confirmed" });
+    await recordActivitySafe(sig, { fallback: { wallet: owner.toBase58(), kind: "test_tokens" } });
     return json({ usdc: USDC_AMOUNT, sol, tokens, tx: sig });
   } catch (e) {
     // Gagal di tengah jalan (mis. RPC 429): klaim hari ini dibatalkan supaya bisa dicoba lagi.

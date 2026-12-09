@@ -7,7 +7,7 @@ export default function robots(): MetadataRoute.Robots {
       userAgent: "*",
       allow: "/",
       // Admin, API, dan halaman per wallet atau per polis tidak untuk mesin pencari.
-      disallow: ["/admin", "/api/", "/policies", "/policy/", "/lp2"],
+      disallow: ["/admin", "/api/", "/policies", "/activity", "/policy/", "/lp2"],
     },
     sitemap: `${SITE_URL}/sitemap.xml`,
   };

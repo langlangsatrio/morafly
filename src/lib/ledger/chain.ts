@@ -113,6 +113,22 @@ async function sendAsKeeper(builder: { transaction(): Promise<Transaction> }, ex
   return sig;
 }
 
+// Semua event program di log satu transaksi. Nama event huruf kecil (IDL bisa dikonversi ke camelCase oleh Program).
+export function programEvents(logs: string[]): { name: string; data: Record<string, any> }[] {
+  return [...new EventParser(programId(), program().coder).parseLogs(logs)].map((ev) => ({ name: ev.name.toLowerCase(), data: ev.data }));
+}
+
+// id polis (ticket_hash hex) dan pool-nya untuk alamat akun Policy, dalam satu panggilan RPC. Akun yang tidak ada dilewati.
+export async function policyIdsByAddress(addresses: PublicKey[]) {
+  const out = new Map<string, { id: string; pool: string }>();
+  if (!addresses.length) return out;
+  const accs = await program().account.policy.fetchMultiple(addresses);
+  accs.forEach((a: any, i: number) => {
+    if (a) out.set(addresses[i].toBase58(), { id: Buffer.from(a.ticketHash).toString("hex"), pool: a.pool.toBase58() });
+  });
+  return out;
+}
+
 // Event pasar sekunder di log satu transaksi: listing baru (PolicyListed) dan cover yang terjual (PolicyTransferred).
 // Nama event dibandingkan tanpa huruf besar karena IDL bisa dikonversi ke camelCase oleh Program.
 export async function marketEventsFromLogs(logs: string[]) {

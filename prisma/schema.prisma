@@ -212,3 +212,20 @@ model MarketEvent {
 
   @@index([flightKey, at])
 }
+
+// Riwayat uang per wallet (halaman Activity): satu baris per wallet per kejadian dalam satu transaksi.
+// Sumbernya event program dan perubahan saldo token wallet di transaksi itu (lihat src/lib/activity.ts),
+// dicatat saat server me-relay transaksi, saat keeper menyelesaikan polis atau penarikan LP, dan saat faucet mengirim token uji.
+model Activity {
+  id       String   @id // <signature>:<wallet>:<kind>
+  wallet   String
+  kind     String // cover_bought | cover_bought_resale | cover_sold | listed | unlisted | payout | refund | lp_deposit | lp_withdraw | test_tokens
+  policyId String?
+  usd      BigInt? // mikro-USDC bertanda: + masuk ke wallet, − keluar. Kosong untuk listing dan token uji.
+  price    BigInt? // harga listing (mikro-USDC), hanya untuk "listed"
+  tokens   Json // [{ symbol, mint, amount }]: perubahan saldo token wallet di transaksi ini (desimal bertanda, string)
+  tx       String
+  at       DateTime
+
+  @@index([wallet, at])
+}

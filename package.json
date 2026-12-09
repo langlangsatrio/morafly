@@ -33,6 +33,7 @@
     "seed:lps": "node --env-file=.env.local --import tsx scripts/seed-lps.ts",
     "stress:lp": "node --env-file=.env.local --import tsx scripts/stress-lp.ts",
     "demo:resale:devnet": "node --env-file=.env.local --import tsx scripts/demo-resale-devnet.ts",
+    "activity:backfill:devnet": "node --env-file=.env.local --env-file=.env.chain.devnet.local --import tsx scripts/backfill-activity.ts",
     "tokens:setup:devnet": "node --env-file=.env.local --env-file=.env.chain.devnet.local --import tsx scripts/setup-test-tokens-devnet.ts",
     "seed:market:devnet": "node --env-file=.env.local --env-file=.env.chain.devnet.local --import tsx scripts/seed-market-devnet.ts"
   },
