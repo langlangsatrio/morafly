@@ -40,6 +40,9 @@ export function OddsChart({ points, model }: { points: MarketPoint[]; model: num
   const sameDay = day(new Date(t0)) === day(new Date(t1));
   const tick = (t: number) => (sameDay ? clock(new Date(t)) : day(new Date(t)));
   const last = data[data.length - 1];
+  // Angka utama = peluang dari penjualan terakhir. Harga listing hanya permintaan penjual, belum tentu ada pembelinya,
+  // jadi tidak dipakai di sini (tetap tampil sebagai titik kosong di grafik).
+  const lastSale = [...data].reverse().find((d) => d.kind === "sold");
   const h = hover === null ? null : data[hover];
 
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -55,8 +58,8 @@ export function OddsChart({ points, model }: { points: MarketPoint[]; model: num
     <div className="min-w-0">
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <div>
-          <p className="text-xs text-fog">Market odds of a 60+ min delay</p>
-          <p className="display mt-1 text-3xl tabular-nums">{pct(last.odds)}</p>
+          <p className="text-xs text-fog">{lastSale ? "Odds at last sale" : "No sales yet"}</p>
+          <p className="display mt-1 text-3xl tabular-nums">{lastSale ? pct(lastSale.odds) : "–"}</p>
         </div>
         <ul className="flex items-center gap-4 text-xs text-fog">
           <li className="flex items-center gap-1.5">
@@ -80,7 +83,7 @@ export function OddsChart({ points, model }: { points: MarketPoint[]; model: num
             width={w}
             height={H}
             role="img"
-            aria-label={`Market odds moved from ${pct(data[0].odds)} to ${pct(last.odds)} over ${data.length} trades and listings. Our estimate: ${pct(model)}.`}
+            aria-label={`Implied odds moved from ${pct(data[0].odds)} to ${pct(last.odds)} over ${data.length} trades and listings.${lastSale ? ` Last sale: ${pct(lastSale.odds)}.` : ""} Our estimate: ${pct(model)}.`}
             onPointerMove={onMove}
             onPointerLeave={() => setHover(null)}
             className="block touch-none select-none"
