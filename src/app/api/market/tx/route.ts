@@ -1,11 +1,10 @@
 import { NextRequest } from "next/server";
 import { PublicKey } from "@solana/web3.js";
 import { z } from "zod";
-import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { config, deskMode } from "@/lib/config";
 import { HttpError, handle, json, rateLimit } from "@/lib/api";
 import { USDC_MAINNET, freshToken } from "@/lib/coingecko";
-import { approveDeskBundle, deskPayIxs, fromBaseUnits, tokenUnitsForUsd } from "@/lib/desk";
+import { approveDeskBundle, deskPayIxs, fromBaseUnits, testTokenBalance, tokenUnitsForUsd } from "@/lib/desk";
 import { chainLedger } from "@/lib/ledger";
 import { tradingOpen } from "@/lib/ledger/rules";
 import { connection } from "@/lib/solana";
@@ -81,10 +80,7 @@ export const POST = handle(async (req: NextRequest) => {
     if (!t?.eligible || !(t.priceUsd > 0)) throw new HttpError(400, "Token price unavailable. Pay with USDC.");
     const mint = new PublicKey(tt.mint);
     const amount = tokenUnitsForUsd(b.expectedPrice, t.priceUsd, tt.decimals, "up");
-    const have = await connection()
-      .getTokenAccountBalance(getAssociatedTokenAddressSync(mint, wallet))
-      .then((r) => BigInt(r.value.amount))
-      .catch(() => BigInt(0));
+    const have = await testTokenBalance(connection(), mint, wallet);
     if (have < amount) {
       throw new HttpError(
         400,

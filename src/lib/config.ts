@@ -11,6 +11,11 @@ export const config = {
   ledgerMode: env("LEDGER_MODE", "sim") as "sim" | "chain",
   cluster: env("SOLANA_CLUSTER", "devnet"),
   rpcUrl: env("SOLANA_RPC_URL", "https://api.devnet.solana.com"),
+  // RPC cadangan, dipisah koma: dipakai bergiliran saat RPC utama menolak (429/5xx) atau membalas bukan JSON-RPC.
+  rpcFallbackUrls: env("SOLANA_RPC_FALLBACK_URLS")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean),
   programId: env("PROGRAM_ID"),
   usdcMint: env("USDC_MINT", "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"),
 

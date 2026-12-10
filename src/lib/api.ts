@@ -26,8 +26,15 @@ export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response
     try {
       return await fn(...args);
     } catch (e) {
-      if (e instanceof HttpError) return json({ error: e.message }, { status: e.status });
-      if (e instanceof LedgerError) return json({ error: e.message }, { status: 400 });
+      // Alasan penolakan dicatat supaya terlihat di log Vercel (dulu hanya kode 400 tanpa pesan).
+      if (e instanceof HttpError) {
+        if (e.status !== 404) console.warn(`[http ${e.status}] ${e.message}`);
+        return json({ error: e.message }, { status: e.status });
+      }
+      if (e instanceof LedgerError) {
+        console.warn(`[ledger 400] ${e.message}`);
+        return json({ error: e.message }, { status: 400 });
+      }
       console.error(e);
       return json({ error: "Something went wrong on the server." }, { status: 500 });
     }

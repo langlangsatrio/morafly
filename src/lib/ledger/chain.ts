@@ -193,6 +193,22 @@ const POOL_CACHE_MS = 3_000;
 let poolCache: { at: number; value: Promise<PoolView> } | null = null;
 export function invalidatePoolCache() {
   poolCache = null;
+  activePoliciesCache = null;
+}
+
+// Semua polis aktif (getProgramAccounts, panggilan RPC termahal). Dipakai getPool dan activeFlights dalam
+// satu quote, jadi disimpan sebentar dan dibagi; dibuang bersama cache pool saat server mengirim transaksi.
+const ACTIVE_POLICIES_CACHE_MS = 5_000;
+let activePoliciesCache: { at: number; value: Promise<any[]> } | null = null;
+function activePolicyRows(): Promise<any[]> {
+  if (activePoliciesCache && Date.now() - activePoliciesCache.at < ACTIVE_POLICIES_CACHE_MS) return activePoliciesCache.value;
+  const value = program().account.policy.all(policyFilter({ memcmp: { offset: POLICY_STATUS_OFFSET, bytes: bs58.encode([0]) } })) as Promise<any[]>;
+  const entry = { at: Date.now(), value };
+  activePoliciesCache = entry;
+  value.catch(() => {
+    if (activePoliciesCache === entry) activePoliciesCache = null;
+  });
+  return value;
 }
 
 function flightView(flightKey: string, a: any): FlightView {
@@ -270,7 +286,7 @@ async function fetchPool(): Promise<PoolView> {
   const totalShares = num(p.totalShares);
   const unearned = num(p.unearned);
   const nav = Math.max(0, totalAssets - unearned);
-  const active = await program().account.policy.all(policyFilter({ memcmp: { offset: POLICY_STATUS_OFFSET, bytes: bs58.encode([0]) } }));
+  const active = await activePolicyRows();
   return {
     totalAssets,
     locked: num(p.locked),
@@ -379,9 +395,7 @@ export const chainLedger: Ledger & {
   },
 
   async activeFlights() {
-    const rows = (await program().account.policy.all(
-      policyFilter({ memcmp: { offset: POLICY_STATUS_OFFSET, bytes: bs58.encode([0]) } }),
-    )) as any[];
+    const rows = await activePolicyRows();
     const flightPdas = [...new Map(rows.map((r) => [r.account.flight.toBase58(), r.account.flight as PublicKey])).values()];
     const resolved = await resolveFlightKeys(flightPdas);
     for (const f of flightPdas) {

@@ -10,8 +10,7 @@ import { planSwapToUsdc } from "@/lib/jupiter";
 import { chainLedger } from "@/lib/ledger";
 import { connection } from "@/lib/solana";
 import { buyMessage } from "@/lib/simMessages";
-import { getAssociatedTokenAddressSync } from "@solana/spl-token";
-import { approveDeskBundle, deskPayIxs, fromBaseUnits, toBaseUnits } from "@/lib/desk";
+import { approveDeskBundle, deskPayIxs, fromBaseUnits, testTokenBalance, toBaseUnits } from "@/lib/desk";
 import { testSymbol, testTokenFor } from "@/lib/testTokens";
 
 const Body = z.object({ quoteId: z.string(), wallet: z.string() });
@@ -41,10 +40,7 @@ export const POST = handle(async (req: NextRequest) => {
     if (!tt) throw new HttpError(400, "On devnet you can pay with USDC or one of the test tokens.");
     const mint = new PublicKey(tt.mint);
     const amount = toBaseUnits(q.payTokenAmt, tt.decimals);
-    const have = await connection()
-      .getTokenAccountBalance(getAssociatedTokenAddressSync(mint, buyer))
-      .then((r) => BigInt(r.value.amount))
-      .catch(() => BigInt(0));
+    const have = await testTokenBalance(connection(), mint, buyer);
     if (have < amount) {
       throw new HttpError(
         400,

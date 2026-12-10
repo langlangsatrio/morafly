@@ -10,7 +10,7 @@ import { db } from "@/lib/db";
 import { QuotaExceeded, spend } from "@/lib/quota";
 import { deskMode } from "@/lib/config";
 import { listTokens } from "@/lib/coingecko";
-import { testSymbol, testTokenFor } from "@/lib/testTokens";
+import { FAUCET_TEST_SYMBOLS, testSymbol, testTokenFor } from "@/lib/testTokens";
 import { recordActivitySafe } from "@/lib/activity";
 
 const Body = z.object({ wallet: z.string() });
@@ -19,7 +19,6 @@ const USDC_AMOUNT = 200;
 const SOL_AMOUNT = 0.02;
 const SOL_TOP_UP_BELOW = 0.01;
 // Meja tukar demo: token tiruan senilai ini (harga CoinGecko token asli) untuk mencoba bayar dengan memecoin.
-const TEST_TOKENS = ["BONK", "WIF", "JUP"];
 const TEST_TOKEN_USD = 50;
 
 // POST /api/demo/faucet: beri wallet USDC uji (mint milik proyek) dan sedikit SOL untuk biaya transaksi.
@@ -81,7 +80,7 @@ export const POST = handle(async (req: NextRequest) => {
       const prices = await listTokens().catch(() => null);
       for (const t of prices?.online ? prices.tokens : []) {
         const tt = testTokenFor(t.mint);
-        if (!tt || !TEST_TOKENS.includes(tt.symbol) || !(t.priceUsd > 0)) continue;
+        if (!tt || !FAUCET_TEST_SYMBOLS.includes(tt.symbol) || !(t.priceUsd > 0)) continue;
         const amount = Math.floor(TEST_TOKEN_USD / t.priceUsd);
         give(new PublicKey(tt.mint), BigInt(amount) * BigInt(10) ** BigInt(tt.decimals));
         tokens.push({ symbol: testSymbol(tt.symbol), amount });

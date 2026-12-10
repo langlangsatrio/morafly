@@ -5,11 +5,23 @@ import {
   createMintToInstruction,
   createTransferCheckedInstruction,
   getAssociatedTokenAddressSync,
+  unpackAccount,
 } from "@solana/spl-token";
 import bs58 from "bs58";
+import { HttpError } from "./api";
 import { config, deskMode } from "./config";
 import { db } from "./db";
 import { LedgerError } from "./ledger/types";
+
+// Saldo token tiruan pembeli. Akun token belum ada = 0. Galat RPC tidak dianggap saldo kosong: dulu RPC yang
+// sibuk membuat pembeli melihat "You need X and have 0" padahal saldonya cukup.
+export async function testTokenBalance(conn: Connection, mint: PublicKey, owner: PublicKey): Promise<bigint> {
+  const ata = getAssociatedTokenAddressSync(mint, owner);
+  const info = await conn.getAccountInfo(ata).catch(() => {
+    throw new HttpError(503, "Solana devnet is busy right now. Try again in a few seconds.");
+  });
+  return info ? unpackAccount(ata, info).amount : BigInt(0);
+}
 
 // Meja tukar demo (devnet, SWAP_MODE=desk). Di mainnet Jupiter menukar token; di devnet tidak ada pasar untuk
 // token tiruan, jadi meja ini menukarnya dengan harga CoinGecko token aslinya:
