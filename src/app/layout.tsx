@@ -31,9 +31,11 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#f6f2ec" };
 
+// Product mengisi dua kolom (3 baris, dibaca ke bawah dulu); Data satu kolom.
 const FOOTER = [
   {
     title: "Product",
+    wide: true,
     links: [
       ["Get covered", "/buy"],
       ["Market", "/market"],
@@ -47,13 +49,6 @@ const FOOTER = [
     links: [
       ["CoinGecko API", "https://www.coingecko.com/en/api"],
       ["Solana Explorer", "https://explorer.solana.com/?cluster=devnet"],
-    ],
-  },
-  {
-    title: "Rules",
-    links: [
-      ["60+ min late or cancelled", "/#rules"],
-      ["One ticket, one policy", "/#rules"],
     ],
   },
 ];
@@ -82,9 +77,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 <p className="max-w-xs text-sm text-fog">Flight delay protection on Solana.</p>
               </div>
               {FOOTER.map((col) => (
-                <div key={col.title} className="space-y-3">
+                <div key={col.title} className={`space-y-3 ${"wide" in col ? "md:col-span-2" : ""}`}>
                   <p className="micro">{col.title}</p>
-                  <ul className="space-y-2 text-sm">
+                  <ul className={`text-sm ${"wide" in col ? "grid grid-flow-col grid-rows-3 gap-x-8 gap-y-2" : "space-y-2"}`}>
                     {col.links.map(([label, href]) => (
                       <li key={label}>
                         {href.startsWith("http") ? (
@@ -103,7 +98,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               ))}
             </div>
             <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 border-t border-ink/[0.06] px-4 py-5 text-xs text-fog sm:px-6">
-              <span>Made with ❤️ by langlangsatrio</span>
+              <span>
+                Made with ❤️ by{" "}
+                <a href="https://x.com/langlangsatrio" target="_blank" rel="noreferrer" className="text-mist underline-offset-2 transition-colors hover:text-ink hover:underline">
+                  langlangsatrio
+                </a>
+              </span>
             </div>
           </footer>
         </Providers>

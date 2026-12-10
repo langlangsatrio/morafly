@@ -40,7 +40,7 @@ export function LandingSections() {
       {/* Peta alur (pola harmonic.gg) disembunyikan dulu atas permintaan user (2026-12-09). Tampilkan lagi: buka komentar di bawah. */}
       {/* <FlowMap /> */}
 
-      {/* Tiga angka. id="rules": tautan footer "Rules" mengarah ke sini. */}
+      {/* Tiga angka. */}
       <section id="rules" className="grid scroll-mt-28 items-end gap-10 md:grid-cols-[1fr_1.2fr]">
         <Reveal>
           <p className="text-[13px] text-fog">Only one rule</p>
