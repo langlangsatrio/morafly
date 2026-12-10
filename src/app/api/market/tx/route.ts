@@ -1,10 +1,15 @@
 import { NextRequest } from "next/server";
 import { PublicKey } from "@solana/web3.js";
 import { z } from "zod";
-import { config } from "@/lib/config";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { config, deskMode } from "@/lib/config";
 import { HttpError, handle, json, rateLimit } from "@/lib/api";
+import { USDC_MAINNET, freshToken } from "@/lib/coingecko";
+import { approveDeskBundle, deskPayIxs, fromBaseUnits, tokenUnitsForUsd } from "@/lib/desk";
 import { chainLedger } from "@/lib/ledger";
 import { tradingOpen } from "@/lib/ledger/rules";
+import { connection } from "@/lib/solana";
+import { testSymbol, testTokenFor } from "@/lib/testTokens";
 
 const Body = z.discriminatedUnion("action", [
   z.object({
@@ -20,6 +25,7 @@ const Body = z.discriminatedUnion("action", [
     wallet: z.string().max(64),
     policyId: z.string().regex(/^[0-9a-f]{64}$/),
     expectedPrice: z.number().int().positive(),
+    payToken: z.string().max(64).optional(), // mint token asli; kosong = USDC
   }),
 ]);
 
@@ -61,5 +67,35 @@ export const POST = handle(async (req: NextRequest) => {
   if (!listing?.live) throw new HttpError(400, "This cover is no longer for sale.");
   if (listing.seller === b.wallet) throw new HttpError(400, "You already own this cover.");
   if (listing.price !== b.expectedPrice) throw new HttpError(409, "The price changed. Refresh to see the new price.");
-  return json({ mode: "chain", tx: await chainLedger.buildBuyListingTx(wallet, b.policyId, b.expectedPrice) });
+
+  // Bayar dengan token lain (devnet): meja tukar demo, sama seperti pembelian pertama di /api/tx/buy.
+  // Pembeli mengirim token tiruan senilai harga (harga CoinGecko token aslinya, dibulatkan ke atas), meja mencetak
+  // USDC uji sebesar harga, lalu buy_listing menarik USDC itu. Meja hanya menandatangani kalau buy_listing ikut.
+  let pay;
+  let paid;
+  if (b.payToken && b.payToken !== USDC_MAINNET && b.payToken !== config.usdcMint) {
+    if (!deskMode()) throw new HttpError(400, "Resale covers are paid in USDC for now.");
+    const tt = testTokenFor(b.payToken);
+    if (!tt) throw new HttpError(400, "On devnet you can pay with USDC or one of the test tokens.");
+    const t = await freshToken(b.payToken);
+    if (!t?.eligible || !(t.priceUsd > 0)) throw new HttpError(400, "Token price unavailable. Pay with USDC.");
+    const mint = new PublicKey(tt.mint);
+    const amount = tokenUnitsForUsd(b.expectedPrice, t.priceUsd, tt.decimals, "up");
+    const have = await connection()
+      .getTokenAccountBalance(getAssociatedTokenAddressSync(mint, wallet))
+      .then((r) => BigInt(r.value.amount))
+      .catch(() => BigInt(0));
+    if (have < amount) {
+      throw new HttpError(
+        400,
+        `You need ${fromBaseUnits(amount, tt.decimals)} ${testSymbol(tt.symbol)} and have ${fromBaseUnits(have, tt.decimals)}. Get test tokens first.`,
+      );
+    }
+    pay = {
+      instructions: await deskPayIxs(connection(), { buyer: wallet, testMint: mint, decimals: tt.decimals, amount, usdcMicro: b.expectedPrice }),
+      approve: (ixs: Parameters<typeof approveDeskBundle>[0]) => approveDeskBundle(ixs, new Date(Date.now() + 120_000)),
+    };
+    paid = { amount: fromBaseUnits(amount, tt.decimals), symbol: testSymbol(tt.symbol) };
+  }
+  return json({ mode: "chain", tx: await chainLedger.buildBuyListingTx(wallet, b.policyId, b.expectedPrice, pay), paid });
 });

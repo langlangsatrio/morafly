@@ -2,10 +2,17 @@
 
 import { useState } from "react";
 import { useWallet } from "@solana/wallet-adapter-react";
-import { api, fmtTime, pct, shortAddr, usdc, type PolicyDetail } from "@/lib/client";
+import { api, fmtTime, fmtToken, fmtUsdPrice, pct, shortAddr, usdc, type PolicyDetail } from "@/lib/client";
 import { fairPrice, vsFair } from "@/lib/fairPrice";
-import { Button, ErrorText, WalletButton } from "./ui";
+import { testSymbol, testTokenFor } from "@/lib/testTokens";
+import { FaucetButton } from "./FaucetButton";
+import { useTokens } from "./landing";
+import { useAppConfig } from "./Providers";
+import { Button, ErrorText, TokenBadge, WalletButton } from "./ui";
 import { useWalletAction, type ActionPayload } from "./useWalletAction";
+
+// Mint USDC asli (daftar token memakai mint mainnet; di devnet server menukarnya ke USDC uji).
+const USDC_MAINNET = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 
 // Pasar sekunder di halaman polis: pemilik memasang harga, orang lain membeli. Semua aturan ada di program;
 // panel ini hanya menampilkan pilihan yang masuk akal untuk status cover saat ini.
@@ -17,6 +24,14 @@ export function ResalePanel({ d, onChanged, sample }: { d: PolicyDetail; onChang
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [price, setPrice] = useState("");
+  // Bayar listing dengan token lain: di devnet lewat meja tukar demo (token tiruan), di listing contoh hanya tampilan.
+  const cfg = useAppConfig();
+  const desk = cfg?.ledgerMode === "chain" && cfg.swapMode === "desk";
+  const { tokens } = useTokens();
+  const [payMint, setPayMint] = useState(USDC_MAINNET);
+  const payable = desk || sample ? tokens.filter((t) => t.mint === USDC_MAINNET || testTokenFor(t.mint)) : [];
+  const payTok = payable.find((t) => t.mint === payMint && t.mint !== USDC_MAINNET && t.priceUsd > 0) ?? null;
+  const tokLabel = (symbol: string) => (desk && symbol !== "USDC" ? testSymbol(symbol) : symbol);
 
   const m = d.market;
   const { policy: p, flight: f } = d;
@@ -70,6 +85,8 @@ export function ResalePanel({ d, onChanged, sample }: { d: PolicyDetail; onChang
     }
     if (!listing.live) return done ? <Done text={done} /> : null;
     const deal = vsFair(listing.price, fair);
+    // Perkiraan jumlah token dari harga yang sedang tampil; jumlah pastinya dihitung server saat transaksi dirakit.
+    const payLabel = payTok ? `≈ ${fmtToken(listing.price / 1e6 / payTok.priceUsd)} ${tokLabel(payTok.symbol)}` : `${usdc(listing.price)} USDC`;
     return (
       <Panel eyebrow="Resale" title="This cover is for sale" badge={deal.cheap ? "Good deal" : undefined}>
         <p className="mt-2 text-sm text-fog">
@@ -80,6 +97,35 @@ export function ResalePanel({ d, onChanged, sample }: { d: PolicyDetail; onChang
           <Figure label="Pays if late" value={`${usdc(p.payout)} USDC`} tone="cash" />
           <Figure label="Fair price" value={`${usdc(fair)} USDC`} hint={`${pct(m.pricedOdds)} chance of delay × ${usdc(p.payout)}`} />
         </Row>
+        {payable.length > 1 && (
+          <div className="mt-6">
+            <p className="micro">Pay with</p>
+            <div className="-mx-0.5 mt-2 flex gap-1.5 overflow-x-auto p-0.5 [scrollbar-width:none]">
+              {payable.map((t) => {
+                const active = t.mint === payMint;
+                return (
+                  <button
+                    key={t.mint}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setPayMint(t.mint)}
+                    className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full pl-1.5 pr-3 text-[13px] font-medium transition-colors duration-200 ${
+                      active ? "bg-ink text-white" : "bg-ink/[0.05] text-mist hover:bg-ink/[0.08] hover:text-ink"
+                    }`}
+                  >
+                    <TokenBadge symbol={t.symbol} imageUrl={t.imageUrl} size={22} />
+                    {tokLabel(t.symbol)}
+                  </button>
+                );
+              })}
+            </div>
+            {payTok && (
+              <p className="mt-2 text-xs text-fog">
+                {tokLabel(payTok.symbol)} at {fmtUsdPrice(payTok.priceUsd)} (CoinGecko), swapped to USDC in the same transaction. The seller still gets USDC.
+              </p>
+            )}
+          </div>
+        )}
         <div className="mt-5 flex flex-wrap items-center gap-3">
           {sample ? (
             <Button
@@ -93,21 +139,32 @@ export function ResalePanel({ d, onChanged, sample }: { d: PolicyDetail; onChang
               }}
               disabled={!!busy}
             >
-              {busy === "buy" ? "Buying…" : `Buy for ${usdc(listing.price)} USDC`}
+              {busy === "buy" ? "Buying…" : `Buy for ${payLabel}`}
             </Button>
           ) : me ? (
             <Button
               variant="cash"
-              onClick={() => run("buy", { action: "buy", policyId: p.id, expectedPrice: listing.price }, "You own this cover now.")}
+              onClick={() =>
+                run(
+                  "buy",
+                  { action: "buy", policyId: p.id, expectedPrice: listing.price, ...(payTok ? { payToken: payTok.mint } : {}) },
+                  "You own this cover now.",
+                )
+              }
               disabled={!!busy}
             >
-              {busy === "buy" ? "Buying…" : `Buy for ${usdc(listing.price)} USDC`}
+              {busy === "buy" ? "Buying…" : `Buy for ${payLabel}`}
             </Button>
           ) : (
             <WalletButton />
           )}
           <p className="text-xs text-fog">On-time departure pays nothing.</p>
         </div>
+        {desk && payTok && me && (
+          <div className="mt-4">
+            <FaucetButton />
+          </div>
+        )}
         <ErrorText error={error} />
       </Panel>
     );

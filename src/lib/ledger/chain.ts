@@ -309,7 +309,12 @@ export const chainLedger: Ledger & {
   listListings(): Promise<{ listing: ListingView; policy: PolicyView; flight: FlightView | null }[]>;
   buildListTx(owner: PublicKey, policyId: string, price: number, expiresAt: number): Promise<string>;
   buildCancelListingTx(caller: PublicKey, policyId: string): Promise<string>;
-  buildBuyListingTx(buyer: PublicKey, policyId: string, expectedPrice: number): Promise<string>;
+  buildBuyListingTx(
+    buyer: PublicKey,
+    policyId: string,
+    expectedPrice: number,
+    pay?: { instructions: TransactionInstruction[]; approve: (ixs: TransactionInstruction[]) => Promise<void> },
+  ): Promise<string>;
 } = {
   mode: "chain",
 
@@ -668,7 +673,8 @@ export const chainLedger: Ledger & {
   },
 
   // Bayar dengan USDC: harga − 1% ke penjual, 1% ke treasury, lalu policy.owner = pembeli.
-  async buildBuyListingTx(buyer, policyId, expectedPrice) {
+  // `pay`: instruksi tukar meja demo (token tiruan → USDC uji senilai harga) di depan buy_listing, dalam satu transaksi.
+  async buildBuyListingTx(buyer, policyId, expectedPrice, pay) {
     const pool = pdas.pool();
     const policy = pdas.policy(policyId);
     const [a, l, poolAcc] = await Promise.all([
@@ -695,6 +701,8 @@ export const chainLedger: Ledger & {
       })
       .instruction();
     // Token account USDC penjual biasanya sudah ada (dia membayar premi dengan USDC); kalau tidak, pembeli membuatnya.
-    return unsignedTx(buyer, [createAssociatedTokenAccountIdempotentInstruction(buyer, usdcAta(seller), seller, usdcMint()), ix]);
+    const ixs = [...(pay?.instructions ?? []), createAssociatedTokenAccountIdempotentInstruction(buyer, usdcAta(seller), seller, usdcMint()), ix];
+    await pay?.approve(ixs);
+    return unsignedTx(buyer, ixs);
   },
 };

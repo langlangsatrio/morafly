@@ -1,0 +1,7 @@
+{
+  "name": "Test USDC · mora.fly",
+  "symbol": "USDC",
+  "description": "Devnet test USDC for the mora.fly demo. It has no value. The demo faucet and swap desk mint it; covers, the pool and resale use it in place of USDC.",
+  "image": "https://coin-images.coingecko.com/coins/images/6319/large/USDC.png?1769615602",
+  "external_url": "https://morafly.vercel.app"
+}

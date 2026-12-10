@@ -1,7 +1,8 @@
 // Token tiruan untuk devnet: satu mint SPL per token kandidat (kecuali USDC dan SOL), dengan desimal yang sama
 // dengan token aslinya. Harganya mengikuti harga CoinGecko token asli (lihat src/lib/testTokens.ts).
 //   - mint authority: meja tukar demo (DEMO_USDC_MINT_AUTHORITY, juga mint authority USDC uji)
-//   - metadata Metaplex (nama "Test BONK · mora.fly", simbol "tBONK") supaya wallet menampilkannya
+//   - metadata Metaplex (nama "Test BONK · mora.fly", simbol "tBONK") supaya wallet menampilkannya; USDC uji juga
+//     diberi metadata (nama "Test USDC · mora.fly", simbol "USDC")
 //   - ATA meja tukar dan keeper untuk tiap token (keeper mengantar santunan dalam token pilihan)
 // Hasilnya ditulis ke src/lib/testTokens.devnet.json (alamat publik, aman di-commit).
 // Aman dijalankan ulang: token yang sudah ada di file itu tidak dibuat lagi.
@@ -116,6 +117,30 @@ async function main() {
   }
   // Keeper juga butuh ATA USDC uji: menerima santunan USDC dari vault saat mengantar token.
   await getOrCreateAssociatedTokenAccount(conn, payer, new PublicKey(process.env.USDC_MINT!), keeper.publicKey);
+
+  // Metadata USDC uji, supaya wallet (Phantom) menampilkan "USDC" dan bukan "Unknown" saat menandatangani.
+  // Mint authority-nya juga meja tukar. Simbolnya "USDC" karena aplikasi menyebutnya USDC; namanya menandai versi uji.
+  const usdcMint = new PublicKey(process.env.USDC_MINT!);
+  const [usdcMeta] = PublicKey.findProgramAddressSync(
+    [Buffer.from("metadata"), METADATA_PROGRAM.toBuffer(), usdcMint.toBuffer()],
+    METADATA_PROGRAM,
+  );
+  if (await conn.getAccountInfo(usdcMeta)) {
+    console.log(`= metadata USDC uji ${usdcMint.toBase58()}`);
+  } else {
+    const tx = new Transaction().add(
+      createMetadataIx({
+        mint: usdcMint,
+        authority: desk.publicKey,
+        payer: payer.publicKey,
+        name: "Test USDC · mora.fly",
+        symbol: "USDC",
+        uri: `${SITE}/usdc.json`,
+      }),
+    );
+    await sendAndConfirmTransaction(conn, tx, [payer, desk]);
+    console.log(`+ metadata USDC uji ${usdcMint.toBase58()}`);
+  }
 
   const deskSol = Number(process.env.DESK_SOL ?? 0);
   if (deskSol > 0) {

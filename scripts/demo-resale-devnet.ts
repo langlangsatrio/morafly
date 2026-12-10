@@ -5,6 +5,7 @@
 //   npm run demo:resale:devnet   (server: npm run start:devnet)
 //   LIST_ONLY=1 PRICE=4 npm run demo:resale:devnet   → hanya A beli + pasang harga (mengisi halaman Market)
 //   PAY=JUP PAYOUT=BONK npm run demo:resale:devnet   → A bayar dengan token tiruan, santunan ke B dalam token tiruan
+//   RESALE_PAY=WIF npm run demo:resale:devnet        → B membeli listing dengan token tiruan (BONK/WIF/JUP dari faucet)
 //   (server SWAP_MODE=desk)
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Connection, Keypair, PublicKey, VersionedTransaction } from "@solana/web3.js";
@@ -118,7 +119,8 @@ async function main() {
 
   const listTx = await call("/api/market/tx", { json: { action: "list", wallet: a, policyId, price: PRICE * 1e6, expiresAt: Math.floor(Date.now() / 1000) + 24 * 3600 } });
   console.log(`3. A pasang harga ${PRICE} tUSDC\n   ${ex(await signAndSend(A, listTx.tx))}`);
-  const market = await call("/api/market");
+  // Cari per nomor penerbangan: daftar /api/market dibagi per halaman, listing baru belum tentu ada di halaman pertama.
+  const market = await call(`/api/market?q=${encodeURIComponent(flight.flightNumber)}`);
   const row = market.listings.find((r: any) => r.listing.policyId === policyId);
   check("muncul di /api/market", !!row && row.listing.price === PRICE * 1e6 && row.listing.live, market.listings.length);
   console.log(`   odds dari harga ${(row?.listing.price / row?.detail.policy.payout * 100).toFixed(1)}% vs model ${(row?.pricedOdds * 100).toFixed(1)}%`);
@@ -131,12 +133,24 @@ async function main() {
   const stale = await call("/api/market/tx", { json: { action: "buy", wallet: b, policyId, expectedPrice: (PRICE - 1) * 1e6 }, allowError: true });
   check("harga yang dilihat pembeli harus sama", stale.status === 409, stale.body);
 
+  const resalePay = process.env.RESALE_PAY ? pick(process.env.RESALE_PAY.toUpperCase()) : null;
   const [aBefore, bBefore] = [await usdc(A), await usdc(B)];
-  const buyTx = await call("/api/market/tx", { json: { action: "buy", wallet: b, policyId, expectedPrice: PRICE * 1e6 } });
-  console.log(`4. B beli cover dari A\n   ${ex(await signAndSend(B, buyTx.tx))}`);
+  const bPayTokBefore = resalePay ? await tok(B, resalePay.mint) : BigInt(0);
+  const buyTx = await call("/api/market/tx", {
+    json: { action: "buy", wallet: b, policyId, expectedPrice: PRICE * 1e6, ...(resalePay ? { payToken: resalePay.real } : {}) },
+  });
+  const via = resalePay ? ` dengan ${buyTx.paid?.amount} ${buyTx.paid?.symbol}` : "";
+  console.log(`4. B beli cover dari A${via}\n   ${ex(await signAndSend(B, buyTx.tx))}`);
   const [aAfter, bAfter] = [await usdc(A), await usdc(B)];
   check(`A menerima ${fmt(PRICE * 1e6 * 0.99)} (harga − 1%)`, aAfter - aBefore === PRICE * 1e6 * 0.99, aAfter - aBefore);
-  check(`B membayar ${PRICE}`, bBefore - bAfter === PRICE * 1e6, bBefore - bAfter);
+  if (resalePay) {
+    const spent = bPayTokBefore - (await tok(B, resalePay.mint));
+    const quoted = BigInt(Math.round(Number(buyTx.paid.amount) * 10 ** resalePay.decimals));
+    check(`B membayar ${buyTx.paid.amount} ${resalePay.label}`, spent === quoted, { spent: spent.toString(), quoted: quoted.toString() });
+    check("USDC B tidak berubah (meja menukar tepat sebesar harga)", bAfter === bBefore, bBefore - bAfter);
+  } else {
+    check(`B membayar ${PRICE}`, bBefore - bAfter === PRICE * 1e6, bBefore - bAfter);
+  }
   detail = await call(`/api/policies/${policyId}`);
   check("pemilik polis sekarang B, listing sudah tidak ada", detail.policy.owner === b && detail.market?.listing === null, detail.policy.owner);
   check("cover pindah ke daftar polis B", (await call(`/api/policies?wallet=${b}`)).policies.some((p: any) => p.policy.id === policyId));
@@ -194,7 +208,12 @@ async function main() {
   const soldA = of(actA, "cover_sold");
   check(`A: jual +${(PRICE * 0.99).toFixed(2)} USDC`, soldA?.usd === PRICE * 0.99 * 1e6 && near(amt(soldA, "USDC"), PRICE * 0.99), soldA);
   const boughtB = of(actB, "cover_bought_resale");
-  check(`B: beli di pasar −${PRICE} USDC`, boughtB?.usd === -PRICE * 1e6 && near(amt(boughtB, "USDC"), -PRICE), boughtB);
+  check(
+    `B: beli di pasar −${PRICE} USDC${resalePay ? `, dibayar ${buyTx.paid.amount} ${resalePay.label}` : ""}`,
+    boughtB?.usd === -PRICE * 1e6 &&
+      (resalePay ? near(amt(boughtB, resalePay.label), -Number(buyTx.paid.amount)) : near(amt(boughtB, "USDC"), -PRICE)),
+    boughtB,
+  );
   const paidB = of(actB, "payout");
   check(`B: santunan +${delivered} ${payout.label === "tUSDC" ? "USDC" : payout.label}`, paidB?.usd === quote.payout && near(amt(paidB, payout.label === "tUSDC" ? "USDC" : payout.label), delivered), paidB);
   check("A: tidak ada santunan", !of(actA, "payout"));
