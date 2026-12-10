@@ -46,6 +46,9 @@ export function Logo() {
   );
 }
 
+// Tinggi header (pt-3 + navbar 64px + border), dipakai untuk menentukan kapan hero sudah lewat di bawah navbar.
+const HEADER_H = 78;
+
 const NAV = [
   { href: "/buy", label: "Get covered" },
   { href: "/market", label: "Market" },
@@ -54,27 +57,36 @@ const NAV = [
   { href: "/activity", label: "Activity" },
 ];
 
-// Navigasi: lebar penuh di atas halaman, lalu menyusut jadi kapsul mengambang saat discroll.
+// Navigasi: kapsul mengambang. Di homepage, selama hero masih terlihat (dasarnya belum lewat di bawah navbar),
+// navbar berupa bar putih selebar layar yang menutup tepi atas; begitu hero lewat, menyusut jadi kapsul.
+// Di HP kapsulnya pekat tanpa blur (backdrop-blur pada elemen sticky membuat scroll di Safari HP tersendat).
 // Di homepage, navbar disembunyikan selama film hero masih menempel (html[data-hero-film] di globals.css).
 export function Header() {
   const path = usePathname();
   const cfg = useAppConfig();
   const [scrolled, setScrolled] = useState(false);
+  // Hero homepage (SplitHero, [data-hero]) masih terlihat di bawah navbar. Default true supaya render server = bar.
+  const [inHero, setInHero] = useState(true);
   const [open, setOpen] = useState(false);
   // Header ada di dalam Suspense, jadi bisa ter-hydrate setelah /api/config selesai.
   // Chip jaringan baru ditampilkan setelah mount supaya render pertama sama dengan HTML server.
   const mounted = useSyncExternalStore(noopSubscribe, () => true, () => false);
 
+  // Dijalankan ulang tiap pindah halaman, karena hero hanya ada di homepage.
   useEffect(() => {
-    const on = () => setScrolled(window.scrollY > 12);
+    const on = () => {
+      setScrolled(window.scrollY > 12);
+      const hero = document.querySelector("[data-hero]");
+      setInHero(hero ? hero.getBoundingClientRect().bottom > HEADER_H : false);
+    };
     on();
     window.addEventListener("scroll", on, { passive: true });
     return () => window.removeEventListener("scroll", on);
-  }, []);
+  }, [path]);
 
   // Homepage (hero split, pola referensi "Baked"): di posisi awal navbar berupa bar putih selebar layar, bukan transparan.
   const splitHome = path === "/";
-  const bar = splitHome && !scrolled && !open;
+  const bar = splitHome && inHero && !open;
 
   const network = mounted && cfg ? (cfg.ledgerMode === "sim" ? "Simulation" : cfg.cluster) : null;
 
@@ -87,13 +99,13 @@ export function Header() {
       className={`site-header sticky top-0 z-40 flex justify-center pt-3 transition-[padding] duration-500 ease-out-soft ${bar ? "px-0" : "px-4 sm:px-6"}`}
     >
       <div
-        className={`relative w-full border backdrop-blur-xl transition-all duration-500 ease-out-soft ${
+        className={`relative w-full border transition-all duration-500 ease-out-soft md:backdrop-blur-xl ${
           bar
             ? // Homepage posisi awal: bar putih selebar layar menempel di tepi atas (naik 12px menutup padding header).
               // Logo dan tombol wallet sejajar dengan margin hero (GUTTER di SplitHero): baris punya pl-4/pr-3. Di bawah xl hero bertumpuk dengan px-12, jadi bar ikut 48px.
               "max-w-[100vw] -translate-y-3 rounded-[0px] border-x-transparent border-b-ink/[0.06] border-t-transparent bg-white sm:pl-8 sm:pr-9 xl:pl-[calc(clamp(24px,7.8vw,144px)-16px)] xl:pr-[calc(clamp(24px,7.8vw,144px)-12px)]"
             : scrolled || open
-              ? "max-w-[1104px] translate-y-0 rounded-[33px] border-ink/[0.06] bg-white/80 px-0 shadow-[0_10px_40px_-12px_rgba(11,11,14,0.18)]"
+              ? "max-w-[1104px] translate-y-0 rounded-[33px] border-ink/[0.06] bg-white/95 px-0 shadow-[0_10px_40px_-12px_rgba(11,11,14,0.18)] md:bg-white/80"
               : "max-w-[1104px] translate-y-0 rounded-[33px] border-transparent bg-transparent px-0"
         }`}
       >

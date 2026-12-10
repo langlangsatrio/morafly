@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, fmtToken, fmtUsdPrice, usdc, type PolicyDetail, type TokenInfo } from "@/lib/client";
 import { fairPrice, vsFair } from "@/lib/fairPrice";
 import { CoinGeckoAttribution, PlaneIcon, SplitFlap, TokenBadge, usePoolUnit } from "./ui";
-import { Spotlight, SpotlightDots, useAutoplay } from "./Spotlight";
+import { Spotlight, SpotlightDots, useAutoplay, useInView } from "./Spotlight";
 
 // ---------- Hero: kapsul bercahaya yang mengikuti satu penerbangan sampai santunan cair ----------
 
@@ -27,9 +27,9 @@ export function HeroGlow() {
 
   return (
     <div className="card relative overflow-hidden rounded-[32px] px-5 py-16 sm:py-24">
-      <div className="blob -left-10 top-6 h-64 w-64 bg-[#ecc6b5]/70" />
-      <div className="blob right-0 top-1/3 h-72 w-72 bg-[#f8cf94]/70 [animation-delay:-5s]" />
-      <div className="blob bottom-0 left-1/3 h-56 w-56 bg-[#fbe6c4] [animation-delay:-9s]" />
+      <div className="blob -left-10 top-6 h-64 w-64 text-[#ecc6b5]/70" />
+      <div className="blob right-0 top-1/3 h-72 w-72 text-[#f8cf94]/70 [animation-delay:-5s]" />
+      <div className="blob bottom-0 left-1/3 h-56 w-56 text-[#fbe6c4] [animation-delay:-9s]" />
       <p className="micro relative text-center">Working while you wait at the gate</p>
 
       <div className="relative mx-auto mt-10 max-w-md">
@@ -392,13 +392,17 @@ const STEP_MS = 4200;
 
 export function HowItWorks() {
   const [active, setActive] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [hover, setHover] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const inView = useInView(box);
+  const paused = hover || !inView;
   useAutoplay(STEPS.length, STEP_MS, active, setActive, paused);
+  const setPaused = setHover;
 
   return (
-    <div className="relative overflow-hidden rounded-[32px] bg-ink p-7 text-white sm:p-12">
-      <div className="blob -right-20 -top-20 h-80 w-80 bg-jet/20" />
-      <div className="blob -bottom-24 left-1/4 h-72 w-72 bg-[#b9776a]/20 [animation-delay:-6s]" />
+    <div ref={box} className="relative overflow-hidden rounded-[32px] bg-ink p-7 text-white sm:p-12">
+      <div className="blob -right-20 -top-20 h-80 w-80 text-jet/20" />
+      <div className="blob -bottom-24 left-1/4 h-72 w-72 text-[#b9776a]/20 [animation-delay:-6s]" />
       <div className="relative grid items-center gap-10 lg:grid-cols-[1fr_1fr]">
         <div onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
           <p className="text-[13px] text-white/70">How it works</p>
@@ -414,7 +418,7 @@ export function HowItWorks() {
                   type="button"
                   onClick={() => setActive(i)}
                   className={`relative flex w-full items-start gap-4 overflow-hidden rounded-2xl px-4 py-3 text-left transition-all duration-500 ease-out-soft ${
-                    active === i ? "bg-white/12 backdrop-blur" : "hover:bg-white/[0.06]"
+                    active === i ? "bg-white/12" : "hover:bg-white/[0.06]"
                   }`}
                 >
                   <span
@@ -606,38 +610,38 @@ function ListingCard({ l }: { l: Listing }) {
   const deal = vsFair(l.price, fair);
   const money = (x: number) => (Number.isInteger(x) ? `$${x}` : `$${x.toFixed(2)}`);
   return (
-    <div className="card rounded-[28px] p-6 sm:p-7">
+    <div className="card rounded-[24px] p-5 sm:rounded-[28px] sm:p-7">
       <div className="flex items-center justify-between gap-3">
         <p className="micro">For sale</p>
         <span className="rounded-full bg-mint/20 px-2.5 py-1 text-xs font-medium text-cash">Trading open</span>
       </div>
 
-      <div className="mt-4 flex items-center gap-3">
-        <span className="display text-3xl">{l.origin}</span>
+      <div className="mt-3 flex items-center gap-3 sm:mt-4">
+        <span className="display text-2xl sm:text-3xl">{l.origin}</span>
         <span className="relative h-px flex-1 border-t border-dashed border-ink/20">
           <PlaneIcon className="absolute left-1/2 top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rotate-90 bg-white text-ink" />
         </span>
-        <span className="display text-3xl">{l.destination}</span>
+        <span className="display text-2xl sm:text-3xl">{l.destination}</span>
       </div>
-      <p className="mt-1.5 text-sm text-fog">
+      <p className="mt-1 text-[13px] text-fog sm:mt-1.5 sm:text-sm">
         {l.flight} · departs {l.dep}
       </p>
 
-      <div className="mt-6 flex items-end justify-between gap-4 border-t border-ink/[0.06] pt-5">
+      <div className="mt-4 flex items-end justify-between gap-4 border-t border-ink/[0.06] pt-4 sm:mt-6 sm:pt-5">
         <div>
           <p className="text-xs text-fog">Asking price</p>
-          <p className="display mt-1 text-4xl">
+          <p className="display mt-1 text-3xl sm:text-4xl">
             {money(l.price)}
-            <span className="ml-1.5 text-base text-fog">USDC</span>
+            <span className="ml-1 text-sm text-fog sm:ml-1.5 sm:text-base">USDC</span>
           </p>
         </div>
         <div className="text-right">
           <p className="text-xs text-fog">Pays if 60+ min late</p>
-          <p className="display mt-1 text-4xl text-cash">{money(l.payout)}</p>
+          <p className="display mt-1 text-3xl text-cash sm:text-4xl">{money(l.payout)}</p>
         </div>
       </div>
 
-      <div className="mt-5 grid grid-cols-2 gap-3 text-sm">
+      <div className="mt-4 grid grid-cols-2 gap-2 text-[13px] sm:mt-5 sm:gap-3 sm:text-sm">
         <div className="rounded-2xl bg-canvas p-3">
           <p className="text-xs text-fog">Fair price</p>
           <p className="mt-0.5 font-medium">{money(fair)}</p>
@@ -648,7 +652,7 @@ function ListingCard({ l }: { l: Listing }) {
         </div>
       </div>
 
-      <span aria-hidden className="mt-5 flex h-11 w-full items-center justify-center rounded-full bg-ink text-[14px] font-medium text-white">
+      <span aria-hidden className="mt-4 flex h-10 w-full items-center justify-center rounded-full bg-ink text-[14px] font-medium text-white sm:mt-5 sm:h-11">
         Buy for {money(l.price)}
       </span>
     </div>
@@ -656,25 +660,60 @@ function ListingCard({ l }: { l: Listing }) {
 }
 
 // `flip`: di desktop listing di kiri dan teks di kanan (dipakai di LP supaya susunan section bergantian).
+// Di HP urutannya judul → kartu → penjelasan (tiga blok grid; di desktop kartu mengisi dua baris di kolomnya).
 export function ResaleSection({ flip }: { flip?: boolean }) {
   const { listings } = useListings();
   const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [hover, setHover] = useState(false);
+  const box = useRef<HTMLElement>(null);
+  const inView = useInView(box);
+  const paused = hover || !inView;
+  const setPaused = setHover;
   const n = listings.length;
   const current = index % n;
   const go = (i: number) => setIndex(((i % n) + n) % n);
   useAutoplay(n, LISTING_MS, current, setIndex, paused);
 
   return (
-    <section className="grid items-center gap-10 lg:grid-cols-[1fr_1fr] lg:gap-16">
-      <div className={flip ? "lg:order-2" : ""}>
+    <section ref={box} className="grid gap-8 lg:grid-cols-[1fr_1fr] lg:grid-rows-[1fr_auto_auto_1fr] lg:gap-x-16 lg:gap-y-0">
+      <div className={`lg:row-start-2 ${flip ? "lg:col-start-2" : "lg:col-start-1"}`}>
         <p className="text-[13px] text-fog">Secondary market</p>
         <h2 className="display mt-3 text-4xl leading-[1.05] sm:text-5xl">
           Plans changed?
           <br />
           <span className="text-jet-deep">Sell your cover.</span>
         </h2>
-        <ol className="mt-8 space-y-5">
+      </div>
+
+      {/* Slider listing: otomatis, bisa digeser; kartu samping, titik, dan panah bisa diklik.
+          HP: hanya kartu aktif (kartu samping disembunyikan) dan tanpa pudar di tepi kiri-kanan. */}
+      <div
+        className={`flex min-w-0 flex-col items-center gap-4 lg:row-span-4 lg:row-start-1 lg:gap-5 lg:self-center ${flip ? "lg:col-start-1" : "lg:col-start-2"}`}
+      >
+        <Spotlight
+          label="Covers for sale"
+          items={listings.map((l) => (
+            <ListingCard key={l.key} l={l} />
+          ))}
+          index={current}
+          onChange={go}
+          onHover={setPaused}
+          sideOpacity={0.4}
+          className="w-full py-2 max-md:[&>[data-side=true]]:pointer-events-none max-md:[&>[data-side=true]]:opacity-0! md:py-4 md:[mask-image:linear-gradient(90deg,transparent,black_14%,black_86%,transparent)]"
+          itemClassName="max-w-[320px] sm:max-w-[380px]"
+        />
+        <SpotlightDots
+          n={n}
+          index={current}
+          onChange={go}
+          ms={LISTING_MS}
+          paused={paused}
+          labels={listings.map((l) => `${l.flight} ${l.origin} to ${l.destination}`)}
+        />
+      </div>
+
+      <div className={`lg:row-start-3 lg:pt-8 ${flip ? "lg:col-start-2" : "lg:col-start-1"}`}>
+        <ol className="space-y-5">
           {RESALE_POINTS.map((p, i) => (
             <li key={p.title} className="flex gap-4">
               <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-ink text-xs text-white">{i + 1}</span>
@@ -692,30 +731,6 @@ export function ResaleSection({ flip }: { flip?: boolean }) {
           Browse the market <span aria-hidden>→</span>
         </Link>
       </div>
-
-      {/* Slider listing: otomatis, bisa digeser; kartu samping, titik, dan panah bisa diklik. */}
-      <div className="flex min-w-0 flex-col items-center gap-5">
-        <Spotlight
-          label="Covers for sale"
-          items={listings.map((l) => (
-            <ListingCard key={l.key} l={l} />
-          ))}
-          index={current}
-          onChange={go}
-          onHover={setPaused}
-          sideOpacity={0.4}
-          className="w-full py-4 [mask-image:linear-gradient(90deg,transparent,black_14%,black_86%,transparent)]"
-          itemClassName="max-w-[380px]"
-        />
-        <SpotlightDots
-          n={n}
-          index={current}
-          onChange={go}
-          ms={LISTING_MS}
-          paused={paused}
-          labels={listings.map((l) => `${l.flight} ${l.origin} to ${l.destination}`)}
-        />
-      </div>
     </section>
   );
 }
@@ -731,11 +746,13 @@ export function AnyTokenCard({ children }: { children?: ReactNode }) {
   const [payMint, setPayMint] = useState<string | null>(null);
   const [outMint, setOutMint] = useState<string | null>(null);
   const manual = payMint !== null || outMint !== null;
+  const box = useRef<HTMLDivElement>(null);
+  const inView = useInView(box);
   useEffect(() => {
-    if (manual || auto.length < 2) return;
+    if (manual || auto.length < 2 || !inView) return;
     const t = setInterval(() => setI((x) => (x + 1) % auto.length), 3000);
     return () => clearInterval(t);
-  }, [auto.length, manual]);
+  }, [auto.length, manual, inView]);
   const autoPay = auto[i % Math.max(1, auto.length)];
   const autoOut = auto[(i + 3) % Math.max(1, auto.length)];
   // Token yang dipilih tetap; baris yang belum dipilih tetap memakai token terakhir dari putaran otomatis.
@@ -753,7 +770,7 @@ export function AnyTokenCard({ children }: { children?: ReactNode }) {
 
   return (
     // Tanpa kartu pembungkus: section ini terbuka di atas kanvas supaya LP tidak berisi kotak berturut-turut.
-    <div>
+    <div ref={box}>
       <div className="relative grid items-center gap-10 lg:grid-cols-[1fr_minmax(0,28rem)] lg:gap-16">
         {children && <div>{children}</div>}
         <div className="mx-auto w-full max-w-md space-y-3 lg:mr-0">

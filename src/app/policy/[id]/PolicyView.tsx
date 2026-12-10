@@ -174,13 +174,15 @@ export function PolicyView() {
         </div>
       )}
 
-      <div className="flex items-end justify-between gap-4">
-        <div>
-          <p className="text-[13px] text-fog">{sample ? "Policy for sale" : !data || isOwner ? "Your policy" : "Policy"}</p>
-          <h1 className="display mt-2 text-4xl sm:text-5xl">Boarding pass</h1>
-        </div>
-        <Link href="/policies" className="btn-soft inline-flex h-9 items-center rounded-full px-4 text-sm transition-all duration-300">
-          All policies →
+      {/* HP: tombol sebaris dengan label kecil di atas judul, supaya judul tetap satu baris. sm+: tombol sejajar dasar judul. */}
+      <div className="grid grid-cols-[1fr_auto] items-center gap-x-4 sm:items-end">
+        <p className="col-start-1 row-start-1 text-[13px] text-fog">{sample ? "Policy for sale" : !data || isOwner ? "Your policy" : "Policy"}</p>
+        <h1 className="display col-span-2 row-start-2 mt-2 text-4xl sm:col-span-1 sm:text-5xl">Boarding pass</h1>
+        <Link
+          href="/policies"
+          className="btn-soft col-start-2 row-start-1 inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sm transition-all duration-300 sm:row-start-2"
+        >
+          My covers <span aria-hidden>→</span>
         </Link>
       </div>
 

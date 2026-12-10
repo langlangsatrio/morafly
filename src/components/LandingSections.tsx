@@ -101,8 +101,8 @@ export function LandingSections() {
       {/* Penutup: kotak dengan latar lembut (seperti versi awal). */}
       <Reveal>
         <section className="relative overflow-hidden rounded-[32px] px-6 py-20 text-center sm:py-28">
-          <div className="blob -left-10 top-0 h-80 w-80 bg-[#f8cf94]/80" />
-          <div className="blob right-0 top-10 h-80 w-96 bg-[#ecc6b5]/80 [animation-delay:-6s]" />
+          <div className="blob -left-10 top-0 h-80 w-80 text-[#f8cf94]/80" />
+          <div className="blob right-0 top-10 h-80 w-96 text-[#ecc6b5]/80 [animation-delay:-6s]" />
           <div className="relative">
             <h2 className="display mx-auto max-w-2xl text-4xl leading-[1.05] sm:text-6xl">Make your next delay pay you.</h2>
             <p className="mx-auto mt-5 max-w-md text-fog">Cover takes about a minute.</p>

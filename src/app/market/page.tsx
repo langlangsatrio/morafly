@@ -154,15 +154,16 @@ export default function MarketPage() {
                 className="field h-11 w-full pl-11 pr-4 text-sm"
               />
             </label>
-            <div className="flex flex-wrap items-center gap-2">
-              <div role="group" aria-label="Filter" className="flex gap-1.5">
+            {/* Filter dan urutan selalu satu baris; di layar sempit chip filter bisa digeser ke samping, urutan tetap di kanan. */}
+            <div className="flex items-center gap-2">
+              <div role="group" aria-label="Filter" className="flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none] sm:gap-1.5">
                 {(Object.keys(MARKET_FILTERS) as MarketFilter[]).map((k) => (
                   <button
                     key={k}
                     type="button"
                     aria-pressed={query.filter === k}
                     onClick={() => update({ filter: k })}
-                    className={`h-11 rounded-full px-4 text-[13px] font-medium transition-colors ${query.filter === k ? "bg-ink text-white" : "btn-soft"}`}
+                    className={`h-10 shrink-0 whitespace-nowrap rounded-full px-2.5 text-[13px] font-medium transition-colors sm:h-11 sm:px-4 ${query.filter === k ? "bg-ink text-white" : "btn-soft"}`}
                   >
                     {MARKET_FILTERS[k]}
                   </button>
@@ -172,7 +173,7 @@ export default function MarketPage() {
                 aria-label="Sort by"
                 value={query.sort}
                 onChange={(e) => update({ sort: e.target.value as MarketSort })}
-                className="field h-11 px-3 text-[13px]"
+                className="field ml-auto h-10 w-[116px] shrink-0 px-2.5 text-[13px] sm:h-11 sm:w-auto"
               >
                 {(Object.keys(MARKET_SORTS) as MarketSort[]).map((k) => (
                   <option key={k} value={k}>

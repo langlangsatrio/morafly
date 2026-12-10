@@ -4,9 +4,24 @@
 // di kiri-kanan. Bisa digeser (drag/swipe), kartu samping bisa diklik, panah keyboard kiri/kanan juga jalan.
 // Index dipegang induk; useAutoplay memajukan index sendiri dan berhenti selama kursor/fokus ada di carousel.
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { type RefObject, useEffect, useRef, useState, type ReactNode } from "react";
 
 const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+
+// true selama elemen (kurang lebih) terlihat di layar. Dipakai untuk menghentikan animasi otomatis yang tidak sedang
+// dilihat: tanpa ini, hero dan carousel terus berganti (render, layout, repaint) walau pengunjung sudah scroll jauh,
+// dan kerja itu ikut membebani scroll di HP. Sebelum IntersectionObserver melapor, dianggap terlihat.
+export function useInView(ref: RefObject<Element | null>, rootMargin = "100px 0px") {
+  const [inView, setInView] = useState(true);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting), { rootMargin });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [ref, rootMargin]);
+  return inView;
+}
 
 // Index berikutnya tiap `ms`; hitungan diulang setiap index berubah (termasuk karena diklik).
 export function useAutoplay(n: number, ms: number, index: number, setIndex: (i: number) => void, paused: boolean) {
@@ -103,6 +118,8 @@ export function Spotlight({
             key={i}
             aria-hidden={!active}
             inert={!active}
+            // Penanda kartu samping, supaya induk bisa menyembunyikannya lewat CSS (mis. hanya di HP).
+            data-side={!active}
             onClickCapture={(e) => {
               // Klik setelah menggeser tidak dihitung; klik kartu samping memindah fokus ke kartu itu.
               if (moved.current || !active) {

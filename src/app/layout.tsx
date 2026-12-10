@@ -55,7 +55,9 @@ const FOOTER = [
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} ${funnel.variable} h-full`}>
+    // data-scroll-behavior="smooth": globals.css memakai scroll-behavior smooth. Tanpa atribut ini Next 16 tidak mematikannya
+    // saat pindah halaman, sehingga reset scroll ke atas gagal (halaman baru mulai di ±110px, judulnya tertutup navbar).
+    <html lang="en" data-scroll-behavior="smooth" className={`${geistSans.variable} ${geistMono.variable} ${funnel.variable} h-full`}>
       <body className="relative flex min-h-full flex-col">
         <div className="column-guides" aria-hidden>
           <div>
@@ -70,7 +72,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Header />
           </Suspense>
           <main className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 pb-16 pt-8 sm:px-6">{children}</main>
-          <footer className="relative z-10 border-t border-ink/[0.06] bg-canvas/80 backdrop-blur">
+          <footer className="relative z-10 border-t border-ink/[0.06] bg-canvas">
             <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-4">
               <div className="space-y-3">
                 <Logo />

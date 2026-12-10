@@ -9,6 +9,7 @@ import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { fmtToken, fmtUsdPrice } from "@/lib/client";
 import { TokenCoin, useTokens } from "./landing";
+import { useInView } from "./Spotlight";
 import { TokenBadge } from "./ui";
 
 // Contoh skenario (bukan data penerbangan asli), rute internasional. Payout ≤ 100 USDC sesuai batas per polis.
@@ -22,6 +23,9 @@ const SCENARIOS = [
   { flight: "CX888", from: ["HKG", "🇭🇰"], to: ["YVR", "🇨🇦"], late: 66, payout: 45, token: "BONK" },
   { flight: "SQ938", from: ["DPS", "🇮🇩"], to: ["SIN", "🇸🇬"], late: 90, payout: 70, token: "JUP" },
 ] as const;
+
+// Token terpanjang di skenario. Headline memesan ruang selebar token ini, jadi baris tidak berubah saat token berganti.
+const LONGEST_TOKEN = SCENARIOS.reduce((a, s) => (s.token.length > a.length ? s.token : a), "");
 
 // Waktu dalam satu putaran (ms sejak tulisan badge berganti).
 const DROP_AT = 400; // titik mulai turun setelah tulisan badge selesai menggulung (.roll-in 0.42s)
@@ -38,8 +42,11 @@ export function SplitHero() {
   const [c, setC] = useState(0); // skenario di kartu payout dan headline
   const [drop, setDrop] = useState(0); // tiap angka baru = satu titik turun
   const first = useRef(true);
+  const box = useRef<HTMLElement>(null);
+  const inView = useInView(box);
 
   useEffect(() => {
+    if (!inView) return;
     const lead = first.current ? FIRST_LEAD : 0;
     first.current = false;
     const t = [
@@ -48,32 +55,47 @@ export function SplitHero() {
       setTimeout(() => setB((x) => (x + 1) % SCENARIOS.length), lead + CYCLE),
     ];
     return () => t.forEach(clearTimeout);
-  }, [b]);
+  }, [b, inView]);
 
   const sb = SCENARIOS[b];
   const sc = SCENARIOS[c];
   const symbol = sc.token;
   const token = tokens.find((t) => t.symbol === symbol);
   const imageUrl = token?.imageUrl ?? null;
-  const payout = useTween(sc.payout, 450);
 
   return (
     // Full-bleed: keluar dari kolom max-w-6xl milik <main>, dan mulai dari tepi atas layar di belakang bar navbar (66px),
     // jadi isinya diberi jarak atas 66px. Di desktop hero + strip logo (120px) pas satu layar.
+    // data-hero: navbar (ui.tsx) tetap berupa bar putih penuh selama section ini masih terlihat.
     <section
+      ref={box}
+      data-hero
       className="relative left-1/2 grid w-screen -translate-x-1/2 xl:h-[min(calc(100svh-120px),946px)] xl:min-h-[666px] xl:grid-cols-[46fr_54fr]"
       style={{ ["--g" as string]: GUTTER }}
     >
       {/* Kiri */}
       <div className="relative flex items-center bg-[#faf6f0] px-6 pb-16 pt-[130px] sm:px-12 xl:pb-0 xl:pl-[var(--g)] xl:pr-12 xl:pt-[66px]">
         <div className="animate-rise max-w-[600px]">
-          <h1 className="display text-[length:clamp(38px,3.5vw,64px)] leading-[1.04] tracking-[-0.02em]">
+          {/* HP (< sm): tiga baris tetap ("Onchain flight / delay protection— / settled in TOKEN."), dan ukuran huruf
+              mengikuti lebar layar supaya baris ketiga dengan token terpanjang (±9.1em) muat: (lebar layar − padding 48px) / 9.6 (cadangan ±2%),
+              paling besar 38px. Tanpa ini POPCAT turun ke baris keempat dan halaman melompat tiap token berganti. */}
+          <h1 className="display text-[length:min(38px,calc((100vw_-_48px)/9.6))] leading-[1.04] tracking-[-0.02em] sm:text-[length:clamp(38px,3.5vw,64px)]">
             <span className="sr-only">Onchain flight delay protection, settled in the token you pick.</span>
             <span aria-hidden>
-              Onchain flight delay protection—settled in{" "}
-              <span key={symbol} className="cycler-in inline-flex items-baseline whitespace-nowrap">
-                <TokenCoin symbol={symbol} imageUrl={imageUrl} />
-                {symbol}.
+              Onchain flight
+              <br className="sm:hidden" /> delay protection—
+              <br className="sm:hidden" />
+              settled in{" "}
+              {/* Satu sel grid: pengganjal tak terlihat selebar token terpanjang + token yang sedang tampil. */}
+              <span className="inline-grid whitespace-nowrap">
+                <span className="invisible inline-flex items-baseline [grid-area:1/1]">
+                  <TokenCoin symbol={LONGEST_TOKEN} imageUrl={null} />
+                  {LONGEST_TOKEN}.
+                </span>
+                <span key={symbol} className="cycler-in inline-flex items-baseline [grid-area:1/1]">
+                  <TokenCoin symbol={symbol} imageUrl={imageUrl} />
+                  {symbol}.
+                </span>
               </span>
             </span>
           </h1>
@@ -135,7 +157,9 @@ export function SplitHero() {
               <p className="micro">Payout sent</p>
               <span className="text-xs text-fog">automatically</span>
             </div>
-            <p className="display mt-3 text-[52px] leading-none tabular-nums text-cash">+${Math.round(payout)}.00</p>
+            <p className="display mt-3 text-[52px] leading-none tabular-nums text-cash">
+              <TweenDollars value={sc.payout} />
+            </p>
             <div className="mt-5 rounded-2xl bg-canvas p-3">
               <Roll k={c} delay={80} itemClassName="flex w-full items-center gap-3">
                 <TokenBadge symbol={symbol} imageUrl={imageUrl} size={28} />
@@ -211,6 +235,12 @@ function Roll({
 }
 
 // Angka yang berhitung halus ke nilai baru (ease-out ~0.7 s); langsung lompat bila pengguna minta gerak dikurangi.
+// Angka payout yang berhitung ke nilai baru; komponen sendiri supaya render ulang per frame tidak menyentuh hero.
+function TweenDollars({ value }: { value: number }) {
+  const v = useTween(value, 450);
+  return <>+${Math.round(v)}.00</>;
+}
+
 function useTween(target: number, ms = 700) {
   const [v, setV] = useState(target);
   const from = useRef(target);

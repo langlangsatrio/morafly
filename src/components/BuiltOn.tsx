@@ -9,13 +9,14 @@
 // - `mono`: bentuk logo asli dengan semua warna diganti satu abu-abu (#958d90); saat hover dipudarkan ke versi berwarna.
 // - Tanpa `mono` (CoinGecko): logo berwarna diabu-abukan dengan filter CSS, karena versi mono-nya kehilangan detail
 //   wajah gecko. Saat hover filternya dilepas.
+// HP (< md): hanya Solana dan CoinGecko, satu baris, diperkecil 75% (lewat --s) supaya muat berdua di layar 320px.
 // Label teks di sebelah ikon adalah bagian dari logo (logotype: WCAG mengecualikannya dari syarat kontras), jadi
 // disembunyikan dari pembaca layar; nama logonya dibacakan lewat alt gambar.
 // Catatan: pedoman brand Solana sebenarnya tidak menganjurkan logo diwarnai ulang (abu-abu hanya saat diam).
-const LOGOS: { name: string; color: string; mono?: string; w: number; h: number; label?: string; labelHover?: string }[] = [
+const LOGOS: { name: string; color: string; mono?: string; w: number; h: number; label?: string; labelHover?: string; desktopOnly?: boolean }[] = [
   { name: "Solana", color: "/brand/solana-logotype.svg", mono: "/brand/solana-logotype-mono.svg", w: 160, h: 24 },
   { name: "CoinGecko", color: "/brand/coingecko-lockup.svg", w: 155, h: 34 },
-  { name: "AirLabs", color: "/brand/airlabs-logo.svg", mono: "/brand/airlabs-logo-mono.svg", w: 161, h: 25 },
+  { name: "AirLabs", color: "/brand/airlabs-logo.svg", mono: "/brand/airlabs-logo-mono.svg", w: 161, h: 25, desktopOnly: true },
   {
     name: "aviationstack",
     color: "/brand/aviationstack-icon.svg",
@@ -24,17 +25,18 @@ const LOGOS: { name: string; color: string; mono?: string; w: number; h: number;
     h: 26,
     label: "aviationstack",
     labelHover: "group-hover:text-[#27344a]", // warna ikon aslinya
+    desktopOnly: true,
   },
 ];
 
-const FADE = "absolute inset-0 transition duration-300";
+const FADE = "absolute inset-0 h-full w-full transition duration-300";
 
 export function BuiltOnLogos({ className = "" }: { className?: string }) {
   return (
-    <ul className={`flex flex-wrap items-center justify-center gap-x-14 gap-y-6 ${className}`}>
+    <ul className={`flex items-center justify-center gap-x-8 [--s:0.75] md:flex-wrap md:gap-x-14 md:gap-y-6 md:[--s:1] ${className}`}>
       {LOGOS.map((l) => (
-        <li key={l.name} className="group flex items-center gap-2">
-          <span className="relative block shrink-0" style={{ width: l.w, height: l.h }}>
+        <li key={l.name} className={`group items-center gap-2 ${l.desktopOnly ? "hidden md:flex" : "flex"}`}>
+          <span className="relative block shrink-0" style={{ width: `calc(${l.w}px * var(--s))`, height: `calc(${l.h}px * var(--s))` }}>
             {l.mono ? (
               <>
                 <img src={l.mono} alt={l.name} width={l.w} height={l.h} className={`${FADE} group-hover:opacity-0`} />

@@ -177,21 +177,19 @@ body {
   }
 }
 
-/* Muncul saat discroll: naik sedikit, buram ke tajam. */
+/* Muncul saat discroll: naik sedikit dan memudar masuk. Sengaja tanpa filter blur: blur pada section besar
+   (mis. kartu "How it works") membuat Safari di HP tersendat dan kadang telat menggambar isinya. */
 .reveal {
   opacity: 0;
   transform: translateY(18px);
-  filter: blur(6px);
   transition:
-    opacity 0.8s var(--ease-out-soft),
-    transform 0.8s var(--ease-out-soft),
-    filter 0.8s var(--ease-out-soft);
+    opacity 0.7s var(--ease-out-soft),
+    transform 0.7s var(--ease-out-soft);
   transition-delay: var(--reveal-delay, 0ms);
 }
 .reveal[data-shown="true"] {
   opacity: 1;
   transform: none;
-  filter: none;
 }
 
 @keyframes flap {
@@ -210,12 +208,10 @@ body {
   from {
     opacity: 0;
     transform: translateY(12px);
-    filter: blur(4px);
   }
   to {
     opacity: 1;
     transform: none;
-    filter: none;
   }
 }
 .animate-rise {
@@ -269,7 +265,9 @@ body {
   }
 }
 
-/* Gumpalan warna lembut yang bergerak pelan. */
+/* Gumpalan warna lembut yang bergerak pelan. Warnanya dari `color` (kelas text-*). Sengaja tanpa filter blur:
+   tepi lembutnya dari gradien radial di ::before yang melebar 120px ke luar kotak (mirip blur 60px). Blur besar
+   harus dihitung ulang setiap kali area di sekitarnya digambar ulang, dan itu membuat Safari di HP tersendat. */
 @keyframes drift {
   0%,
   100% {
@@ -281,9 +279,20 @@ body {
 }
 .blob {
   position: absolute;
-  border-radius: 9999px;
-  filter: blur(60px);
+  pointer-events: none;
   animation: drift 14s ease-in-out infinite;
+}
+.blob::before {
+  content: "";
+  position: absolute;
+  inset: -120px;
+  background: radial-gradient(closest-side, currentColor 25%, transparent);
+}
+/* Di HP gumpalannya diam: blur besar yang terus bergerak harus digambar ulang tiap frame dan membuat scroll tersendat. */
+@media (max-width: 767px) {
+  .blob {
+    animation: none;
+  }
 }
 
 /* Kapsul bercahaya hijau (notifikasi santunan). */
@@ -430,7 +439,6 @@ body {
   .reveal {
     opacity: 1;
     transform: none;
-    filter: none;
     transition: none;
   }
 }
