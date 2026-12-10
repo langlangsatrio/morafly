@@ -563,36 +563,58 @@ const RESALE_POINTS = [
 
 const LISTING_MS = 4500;
 
-type Listing = { key: string; origin: string; destination: string; flight: string; dep: string; price: number; payout: number; model: number };
+// `href`: halaman listing (boarding pass + panel beli), sama dengan tombol Buy di halaman Market.
+type Listing = {
+  key: string;
+  href: string;
+  origin: string;
+  destination: string;
+  flight: string;
+  dep: string;
+  price: number;
+  payout: number;
+  model: number;
+};
 
-// Contoh listing (angka tetap), dipakai bila pasar belum punya listing (mis. mode simulasi).
+// Pengisi sementara untuk render server dan bila /api/market gagal; tombolnya mengarah ke halaman Market.
 const SAMPLE_LISTINGS: Listing[] = [
-  { key: "s1", origin: "LHR", destination: "JFK", flight: "BA117", dep: "08:20", price: 12, payout: 50, model: 0.31 },
-  { key: "s2", origin: "SIN", destination: "HND", flight: "SQ634", dep: "13:05", price: 6, payout: 40, model: 0.18 },
-  { key: "s3", origin: "DXB", destination: "CDG", flight: "EK73", dep: "18:20", price: 21, payout: 60, model: 0.29 },
-  { key: "s4", origin: "DPS", destination: "SYD", flight: "QF44", dep: "09:55", price: 9, payout: 30, model: 0.33 },
+  { key: "s1", href: "/market", origin: "LHR", destination: "JFK", flight: "BA117", dep: "08:20", price: 12, payout: 50, model: 0.31 },
+  { key: "s2", href: "/market", origin: "SIN", destination: "HND", flight: "SQ634", dep: "13:05", price: 6, payout: 40, model: 0.18 },
+  { key: "s3", href: "/market", origin: "DXB", destination: "CDG", flight: "EK73", dep: "18:20", price: 21, payout: 60, model: 0.29 },
+  { key: "s4", href: "/market", origin: "DPS", destination: "SYD", flight: "QF44", dep: "09:55", price: 9, payout: 30, model: 0.33 },
 ];
 
 type MarketResp = {
-  enabled: boolean;
   listings: { listing: { policyId: string; price: number }; pricedOdds: number; detail: PolicyDetail }[];
 };
 
-// Listing asli dari /api/market (hanya mode on-chain); kosong berarti pakai contoh.
+// Listing dari /api/market: urutan penerbangan sama dengan halaman Market ("Most traded"). Di devnet ini listing on-chain asli;
+// di mode simulasi listing contoh milik halaman Market (halamannya ada, pembelian disimulasikan).
 function useListings(): { listings: Listing[]; live: boolean } {
   const [live, setLive] = useState<Listing[] | null>(null);
   useEffect(() => {
     api<MarketResp>("/api/market")
       .then((r) => {
-        if (!r.enabled || !r.listings.length) return;
+        if (!r.listings?.length) return;
+        // Satu listing per penerbangan (yang termurah: baris tiap penerbangan sudah urut harga), supaya rutenya beragam.
+        const seen = new Set<string>();
+        const one = r.listings.filter(({ detail }) => !seen.has(detail.policy.flightKey) && !!seen.add(detail.policy.flightKey));
         setLive(
-          r.listings.slice(0, 8).map(({ listing, pricedOdds, detail }) => ({
+          one.slice(0, 8).map(({ listing, pricedOdds, detail }) => ({
             key: listing.policyId,
+            href: `/policy/${detail.policy.id}`,
             origin: detail.route?.origin ?? "···",
             destination: detail.route?.destination ?? "···",
             flight: detail.route?.mirrorOf ?? detail.route?.flightNumber ?? detail.policy.flightKey,
             dep: detail.flight
-              ? new Date(detail.flight.scheduledDep).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })
+              ? new Date(detail.flight.scheduledDep).toLocaleString("en-GB", {
+                  weekday: "short",
+                  day: "numeric",
+                  month: "short",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  hour12: false,
+                })
               : "–",
             price: listing.price / 1e6,
             payout: detail.policy.payout / 1e6,
@@ -652,9 +674,14 @@ function ListingCard({ l }: { l: Listing }) {
         </div>
       </div>
 
-      <span aria-hidden className="mt-4 flex h-10 w-full items-center justify-center rounded-full bg-ink text-[14px] font-medium text-white sm:mt-5 sm:h-11">
-        Buy for {money(l.price)}
-      </span>
+      {/* Ke halaman listing: boarding pass dan panel beli (wallet), sama seperti tombol Buy di halaman Market. */}
+      <Link
+        href={l.href}
+        draggable={false}
+        className="mt-4 flex h-10 w-full items-center justify-center gap-1.5 rounded-full bg-ink text-[14px] font-medium text-white transition-opacity duration-300 hover:opacity-90 sm:mt-5 sm:h-11"
+      >
+        Buy for {money(l.price)} <span aria-hidden>→</span>
+      </Link>
     </div>
   );
 }
