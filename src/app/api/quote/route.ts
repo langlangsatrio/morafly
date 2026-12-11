@@ -10,7 +10,7 @@ import { payoutFor } from "@/lib/pricing";
 import { signQuote } from "@/lib/quote";
 import { toMicro } from "@/lib/money";
 import { fromBaseUnits, tokenUnitsForUsd } from "@/lib/desk";
-import { payableTestTokenFor, testSymbol, testTokenFor } from "@/lib/testTokens";
+import { testSymbol, testTokenFor } from "@/lib/testTokens";
 
 const Body = z.object({
   flightKey: z.string(),
@@ -70,8 +70,8 @@ export const POST = handle(async (req: NextRequest) => {
   if (config.ledgerMode === "chain" && !isUsdc(payoutMint) && !(desk && testTokenFor(payoutMint))) {
     throw new HttpError(400, "On-chain payouts are in USDC for this token. Pick USDC as the payout token.");
   }
-  if (desk && !isUsdc(payToken) && !payableTestTokenFor(payToken)) {
-    throw new HttpError(400, "On devnet you can pay with USDC, tBONK, tWIF or tJUP.");
+  if (desk && !isUsdc(payToken) && !testTokenFor(payToken)) {
+    throw new HttpError(400, "On devnet you can pay with USDC or one of the test tokens.");
   }
 
   let payTokenAmt = (premium / 1e6).toFixed(6);

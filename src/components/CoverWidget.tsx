@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useWalletModal } from "@solana/wallet-adapter-react-ui";
 import { api, fmtClock, fmtToken, fmtUsdPrice, mult, usdc, type TokenInfo } from "@/lib/client";
-import { payableTestTokenFor, testSymbol, testTokenFor } from "@/lib/testTokens";
+import { testSymbol, testTokenFor } from "@/lib/testTokens";
 import { FaucetButton } from "./FaucetButton";
 import { useAppConfig } from "./Providers";
 import { Button, CoinGeckoAttribution, ErrorText, PlaneIcon, SimNotice, TokenBadge } from "./ui";
@@ -142,7 +142,7 @@ export function CoverWidget() {
   // Tanpa keduanya hanya USDC. Santunan dalam token hanya lewat meja tukar.
   const desk = cfg?.ledgerMode === "chain" && cfg.swapMode === "desk";
   const payDisabled = (t: TokenInfo) =>
-    cfg?.ledgerMode === "chain" && t.mint !== USDC_MAINNET && (desk ? !payableTestTokenFor(t.mint) : cfg.swapMode !== "jupiter");
+    cfg?.ledgerMode === "chain" && t.mint !== USDC_MAINNET && (desk ? !testTokenFor(t.mint) : cfg.swapMode !== "jupiter");
   const payoutDisabled = (t: TokenInfo) => cfg?.ledgerMode === "chain" && t.mint !== USDC_MAINNET && !(desk && testTokenFor(t.mint));
   const tokenLabel = (symbol: string) => (desk && symbol !== "USDC" ? testSymbol(symbol) : symbol);
   const payoutTokenInfo = eligibleTokens.find((t) => t.mint === payoutToken);

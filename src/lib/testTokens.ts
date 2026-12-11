@@ -18,14 +18,5 @@ export const realMintFor = (testMint: string): string | null => BY_TEST.get(test
 /** Token tiruan untuk mint tiruan `testMint`, atau null. */
 export const testTokenByMint = (testMint: string): TestToken | null => BY_TEST.get(testMint) ?? null;
 
-/** Token tiruan yang dibagikan faucet demo. Hanya ini yang bisa dipakai membayar: pembeli tidak bisa mendapat yang lain. */
-export const FAUCET_TEST_SYMBOLS = ["BONK", "WIF", "JUP"];
-
-/** Token tiruan untuk `realMint` kalau faucet membagikannya, atau null. */
-export const payableTestTokenFor = (realMint: string): TestToken | null => {
-  const t = testTokenFor(realMint);
-  return t && FAUCET_TEST_SYMBOLS.includes(t.symbol) ? t : null;
-};
-
 /** Simbol yang ditampilkan untuk token tiruan: "tBONK". */
 export const testSymbol = (symbol: string) => `t${symbol}`;

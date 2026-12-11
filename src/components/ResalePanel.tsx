@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { api, fmtTime, fmtToken, fmtUsdPrice, pct, shortAddr, usdc, type PolicyDetail } from "@/lib/client";
 import { fairPrice, vsFair } from "@/lib/fairPrice";
-import { payableTestTokenFor, testSymbol } from "@/lib/testTokens";
+import { testSymbol, testTokenFor } from "@/lib/testTokens";
 import { FaucetButton } from "./FaucetButton";
 import { useTokens } from "./landing";
 import { useAppConfig } from "./Providers";
@@ -29,7 +29,7 @@ export function ResalePanel({ d, onChanged, sample }: { d: PolicyDetail; onChang
   const desk = cfg?.ledgerMode === "chain" && cfg.swapMode === "desk";
   const { tokens } = useTokens();
   const [payMint, setPayMint] = useState(USDC_MAINNET);
-  const payable = desk || sample ? tokens.filter((t) => t.mint === USDC_MAINNET || payableTestTokenFor(t.mint)) : [];
+  const payable = desk || sample ? tokens.filter((t) => t.mint === USDC_MAINNET || testTokenFor(t.mint)) : [];
   const payTok = payable.find((t) => t.mint === payMint && t.mint !== USDC_MAINNET && t.priceUsd > 0) ?? null;
   const tokLabel = (symbol: string) => (desk && symbol !== "USDC" ? testSymbol(symbol) : symbol);
 
