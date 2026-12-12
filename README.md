@@ -9,7 +9,7 @@ Built for the **Superteam × CoinGecko Long Tail hackathon**, Consumer Apps trac
 | | |
 |---|---|
 | Live app | [morafly.vercel.app](https://morafly.vercel.app) (Solana devnet) |
-| Demo video (≤ 3 min) | _link added before submission_ |
+| Demo video (2:19) | [x.com/langlangsatrio/status/2131781338357436588](https://x.com/langlangsatrio/status/2131781338357436588) |
 | Solana program (devnet) | [`AniwQTYNkp4Y3QmWattzLTX4KhwG3HHgS6dePv8L8utn`](https://explorer.solana.com/address/AniwQTYNkp4Y3QmWattzLTX4KhwG3HHgS6dePv8L8utn?cluster=devnet) |
 
 ## Screenshots
